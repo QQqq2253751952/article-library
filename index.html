@@ -1,0 +1,97 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow,noarchive"><meta name="theme-color" content="#f5f7fb"><title>我的文章库</title>
+<style>
+:root{font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;color:#162335;background:#f5f7fb;line-height:1.55;font-size:16px;--blue:#2359ce;--border:#dce3ee;--muted:#58677b}*{box-sizing:border-box}body{margin:0}button,input,select{font:inherit}button{cursor:pointer;border:1px solid var(--border);border-radius:9px;padding:10px 13px;background:white;color:#24364f;font-weight:600;touch-action:manipulation}button:disabled{opacity:.45;cursor:not-allowed}button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #a1baff;outline-offset:2px}button.primary{background:#2359ce;color:white;border-color:#2359ce}button.danger{color:#fff;background:#b83b3b;border-color:#b83b3b}button.copy-done{background:#e2f5e9;border-color:#abd9b9;color:#146c3b}main{max-width:920px;margin:auto;padding:24px 18px 90px}header{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:18px}h1{font-size:26px;margin:0}p{margin:0}.muted{color:var(--muted);font-size:14px}.badge{background:#e9f0ff;color:#174db7;padding:6px 10px;border-radius:6px;font-weight:650;font-size:13px;white-space:nowrap;text-decoration:none}.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:15px 0}.metric{border:1px solid var(--border);background:white;border-radius:11px;padding:10px 13px}.metric strong{display:block;color:#233d80;font-size:24px;line-height:1.3}.metric span{font-size:13px;color:var(--muted)}.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:14px 0 10px}.search{flex:1;min-width:180px}.search,select{border:1px solid var(--border);border-radius:9px;color:#182435;background:white;padding:10px 12px}.filters{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0 13px}.filter{font-size:14px;padding:8px 12px}.filter.active{background:#e5eeff;border-color:#aac1f4;color:#174db7}.selection{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border:1px solid var(--border);padding:10px;background:white;border-radius:10px;margin:10px 0}.selection span{font-size:14px;flex:1;min-width:75px}.selection button{font-size:14px;padding:8px 11px}.notice{min-height:25px;font-size:14px;color:var(--muted)}.error{color:#a52f2c}.card{padding:13px 14px 14px;background:white;border:1px solid var(--border);border-left:4px solid #c9d1de;border-radius:10px;margin:9px 0;box-shadow:0 1px 4px #26304508}.card.partial{border-left-color:#e69730;background:#fffdf8}.card.done{border-left-color:#31a66a;background:#f7fcf8}.card.selected{outline:2px solid #7197e9;background:#eef4ff}.card-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:13px}.state{background:#edf0f4;color:#58677b;padding:3px 8px;border-radius:5px;font-weight:700;font-size:13px}.state.partial{color:#914d05;background:#ffe9c2}.state.done{color:#126637;background:#daf3e3}.card h2{font-size:18px;line-height:1.5;margin:9px 0 12px;overflow-wrap:anywhere}.check{height:22px;width:22px;margin:0 4px 0 0;accent-color:#2359ce;cursor:pointer}.actions{display:flex;gap:9px}.actions button{flex:1;min-width:0;font-size:15px;padding:10px 6px}.pagination{display:flex;align-items:center;justify-content:center;gap:12px;margin:20px 0;font-size:15px}.empty{text-align:center;color:var(--muted);padding:32px 12px;background:white;border:1px dashed var(--border);border-radius:10px}.hidden{display:none!important}.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);padding:10px 16px;background:#182942;color:white;border-radius:10px;max-width:90%;font-size:15px;z-index:5;box-shadow:0 6px 25px #0003}.toast:empty{display:none}footer{color:var(--muted);font-size:13px;text-align:center;margin-top:18px}dialog{border:none;border-radius:13px;width:min(420px,calc(100% - 30px));padding:21px;color:#192539;box-shadow:0 12px 45px #10244055}dialog::backdrop{background:#18263c88}dialog h2{font-size:20px;margin:0 0 10px}dialog p{margin:0 0 18px}.dialog-buttons{display:flex;gap:10px}.dialog-buttons button{flex:1}@media(max-width:520px){main{padding:16px 12px 75px}h1{font-size:23px}.metric{padding:9px}.metric strong{font-size:21px}.card h2{font-size:17px}.search{min-width:100%;width:100%}.toolbar select{flex:1}.selection span{flex-basis:100%}.selection button{flex:1;padding:8px 5px}.pagination{gap:8px}}
+dialog label{display:block;margin-bottom:12px;font-size:14px}dialog input{display:block;width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;margin-top:4px}#login-error:empty{display:none}</style></head><body><main><header><div><h1>我的文章库</h1><p class="muted">每页10篇 · 云端文章</p></div><span class="badge hidden" id="owner-badge">管理员</span><button class="badge hidden" id="login">登录管理</button><button class="badge hidden" id="logout">退出</button></header>
+<section class="metrics"><div class="metric"><strong id="total">—</strong><span>全部文章</span></div><div class="metric"><strong id="pending">—</strong><span>待复制</span></div><div class="metric"><strong id="copied">—</strong><span>已复制</span></div></section>
+<div class="filters" aria-label="复制状态筛选"><button class="filter active" data-filter="all" aria-pressed="true">全部</button><button class="filter" data-filter="pending" aria-pressed="false">待复制</button><button class="filter" data-filter="partial" aria-pressed="false">部分复制</button><button class="filter" data-filter="copied" aria-pressed="false">已复制</button></div>
+<div class="selection hidden" id="selection"><span id="selected-count">已选 0 篇</span><button id="select-page">全选本页</button><button id="select-all">全选全部</button><button id="clear-select">取消选择</button><button id="delete-selected" class="danger" disabled>删除</button></div>
+<div class="notice" id="notice" role="status">正在读取云端文章…</div><section id="list" aria-label="文章列表"></section>
+<nav class="pagination" aria-label="文章分页"><button id="prev">上一页</button><span id="page-info">第 1 / 1 页</span><button id="next">下一页</button></nav>
+<footer id="footer">免登录可复制；登录管理后可以删除文章并同步复制状态。</footer></main>
+<dialog id="login-dialog"><h2>管理员登录</h2><form id="login-form"><label>邮箱<input id="login-email" type="email" autocomplete="username" required></label><label>密码<input id="login-password" type="password" autocomplete="current-password" required></label><p id="login-error" role="alert" class="error"></p><div class="dialog-buttons"><button id="cancel-login" type="button">取消</button><button id="submit-login" class="primary">登录</button></div></form></dialog><dialog id="confirm-delete"><h2>永久删除文章？</h2><p id="delete-message"></p><div class="dialog-buttons"><button id="cancel-delete">取消</button><button id="confirm-button" class="danger">永久删除</button></div></dialog><div class="toast" id="toast" role="status"></div>
+<script>
+'use strict';const $=id=>document.getElementById(id),PAGE_SIZE=10;let articles=[],filter='all',page=1,owner=false,selected=new Set(),localCopies={},toastTimer,deleteIds=[];try{localCopies=JSON.parse(localStorage.getItem('article-copies-v1')||'{}')||{}}catch{}
+const formatter=new Intl.DateTimeFormat('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Shanghai',hour12:false});
+function date(s){try{return formatter.format(new Date(s))}catch{return s}}
+function toast(s){$('toast').textContent=s;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').textContent='',2700)}
+function error(s){$('notice').textContent=s;$('notice').classList.add('error')}
+const CONFIG={url:"https://vpmvxqffdythiqwbqlvs.supabase.co",key:"sb_publishable_WRF5XmxGJI_D_2kVYTsnqA_0xpGXZ47"};
+const SESSION_KEY='article-workbench-session-v2:'+CONFIG.url;let session=null,refreshInFlight=null;
+try{session=JSON.parse(sessionStorage.getItem(SESSION_KEY)||'null')}catch{}
+function storeSession(s){session=s;try{if(s)sessionStorage.setItem(SESSION_KEY,JSON.stringify(s));else sessionStorage.removeItem(SESSION_KEY)}catch{}}
+function configured(){return /^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(CONFIG.url)&&(/^(sb_publishable_|eyJ)/.test(CONFIG.key))}
+async function request(path,{method='GET',value,token,headers={}}={}){
+ if(!configured())throw new Error('云端数据库还未配置，请等待部署完成。');
+ const h={apikey:CONFIG.key,...headers};
+ if(token)h.Authorization='Bearer '+token;
+ if(value!==undefined)h['Content-Type']='application/json';
+ let res;try{res=await fetch(CONFIG.url+path,{method,headers:h,body:value===undefined?undefined:JSON.stringify(value),cache:'no-store'})}catch{throw new Error('云数据库连接失败，请检查网络或稍后重试。')}
+ const out=await res.json().catch(()=>null);
+ if(!res.ok){let e=new Error(res.status===401?'登录已失效，请重新登录':res.status===403?'没有此操作权限':res.status>=500?'云数据库暂时不可用，请稍后重试':out?.msg||out?.message||'操作失败，请稍后重试');e.status=res.status;throw e}
+ return out;
+}
+async function token(){
+ if(!session)return null;if(session.expires_at>Date.now()/1000+60)return session.access_token;
+ if(!refreshInFlight)refreshInFlight=(async()=>{try{const r=await request('/auth/v1/token?grant_type=refresh_token',{method:'POST',value:{refresh_token:session.refresh_token}});storeSession({...r,expires_at:r.expires_at||Date.now()/1000+r.expires_in});return session.access_token}catch{storeSession(null);throw new Error('登录已失效，请重新登录')}finally{refreshInFlight=null}})();
+ return refreshInFlight;
+}
+async function rest(path,opt={}){return request('/rest/v1/'+path,{...opt,token:await token()})}
+async function rpc(name,value={}){return rest('rpc/'+name,{method:'POST',value})}
+async function paginate(table,query){const rows=[];for(let offset=0;;offset+=100){const batch=await rest(table+'?'+query+'&limit=100&offset='+offset);if(!Array.isArray(batch))throw new Error('数据库返回异常');rows.push(...batch);if(batch.length<100)return rows}}
+async function api(path,method='GET',value){
+ if(path==='/api/session'){
+  if(!session)return {owner:false};
+  try{return {owner:(await rpc('article_is_admin'))===true}}catch(e){if(!session||e.status===401){storeSession(null);return {owner:false}}throw e}
+ }
+ if(path==='/api/articles'){
+  const rows=await paginate('articles','select=id,title,body,created_at,updated_at&order=created_at.desc,id.desc');
+  const states=owner?await paginate('article_copy_states','select=article_id,title_copied,body_copied&order=article_id.asc'):[];
+  const stateById=new Map(states.map(s=>[s.article_id,s]));
+  return {articles:rows.map(a=>({...a,title_copied:!!stateById.get(a.id)?.title_copied,body_copied:!!stateById.get(a.id)?.body_copied}))};
+ }
+ if(path==='/api/articles/delete'&&method==='POST'){
+  const ids=value.ids;let deleted=0;
+  for(let i=0;i<ids.length;i+=5000)deleted+=await rpc('article_delete_many',{p_ids:ids.slice(i,i+5000)});
+  return {deleted};
+ }
+ const m=path.match(/^\/api\/articles\/([^/]+)(\/copy)?$/);
+ if(m){const id=decodeURIComponent(m[1]);if(!/^[A-Za-z0-9_-]{1,100}$/.test(id))throw new Error('文章不存在');
+  if(m[2]&&method==='POST'){await rpc('article_mark_copy',{p_id:id,p_field:value.field});return {}}
+  const a=articles.find(x=>x.id===id);if(a)return {article:a};
+ }
+ throw new Error('操作不存在');
+}
+async function loginAccount(email,password){
+ const r=await request('/auth/v1/token?grant_type=password',{method:'POST',value:{email,password}});
+ storeSession({...r,expires_at:r.expires_at||Date.now()/1000+r.expires_in});
+ if(!(await rpc('article_is_admin'))){storeSession(null);throw new Error('此账号不是文章库管理员')}
+}
+
+function el(tag,cls,value){const x=document.createElement(tag);if(cls)x.className=cls;if(value!==undefined)x.textContent=value;return x}
+function button(label,fn,cls){const b=el('button',cls||'',label);b.addEventListener('click',fn);return b}
+function state(a){return a.title_copied&&a.body_copied?'done':a.title_copied||a.body_copied?'partial':'new'}
+function statusText(a){return state(a)==='done'?'已复制':state(a)==='partial'?(a.title_copied?'已复制标题':'已复制正文'):'未复制'}
+function overlay(a){if(owner)return a;const v=localCopies[a.id];return {...a,title_copied:v&&v.updated_at===a.updated_at?v.title_copied:0,body_copied:v&&v.updated_at===a.updated_at?v.body_copied:0}}
+function markLocal(id,field){const a=articles.find(x=>x.id===id);if(!a)return;const old=localCopies[id];const v=old&&old.updated_at===a.updated_at?old:{updated_at:a.updated_at,title_copied:0,body_copied:0};v[field+'_copied']=1;localCopies[id]=v;Object.assign(a,v);try{localStorage.setItem('article-copies-v1',JSON.stringify(localCopies))}catch{}render()}
+function filtered(){return articles.filter(a=>filter==='all'||(filter==='copied'?state(a)==='done':filter==='partial'?state(a)==='partial':state(a)!=='done'))}
+function currentRows(rows=filtered()){return rows.slice((page-1)*PAGE_SIZE,page*PAGE_SIZE)}
+function selectionState(){const rows=filtered(),all=new Set(rows.map(a=>a.id));for(const id of selected)if(!all.has(id))selected.delete(id);$('selected-count').textContent='已选 '+selected.size+' 篇';$('delete-selected').disabled=!selected.size;$('clear-select').disabled=!selected.size;$('select-page').disabled=!rows.length;$('select-all').disabled=!rows.length}
+function render(){const rows=filtered(),pages=Math.max(1,Math.ceil(rows.length/PAGE_SIZE));page=Math.max(1,Math.min(page,pages));const shown=currentRows(rows);
+$('total').textContent=articles.length;$('copied').textContent=articles.filter(a=>state(a)==='done').length;$('pending').textContent=articles.filter(a=>state(a)!=='done').length;$('page-info').textContent='第 '+page+' / '+pages+' 页';$('prev').disabled=page===1;$('next').disabled=page===pages;$('notice').classList.remove('error');$('notice').textContent=rows.length?'共 '+rows.length+' 篇 · 本页 '+shown.length+' 篇':'没有符合条件的文章';selectionState();
+const list=$('list');list.replaceChildren();if(!shown.length){list.append(el('div','empty',articles.length?'没有符合条件的文章':'暂无文章，成稿上传后将在这里显示'));return}
+for(const a of shown){const st=state(a),card=el('article','card '+st+(selected.has(a.id)?' selected':'')),head=el('div','card-head');if(owner){const c=el('input','check');c.type='checkbox';c.checked=selected.has(a.id);c.setAttribute('aria-label','选择 '+a.title);c.addEventListener('change',()=>{if(c.checked)selected.add(a.id);else selected.delete(a.id);render()});head.append(c)}head.append(el('span','state '+st,statusText(a)),el('span','',date(a.created_at)));card.append(head,el('h2','',a.title));
+const actions=el('div','actions');actions.append(button(a.title_copied?'✓ 标题已复制':'复制标题',()=>copyArticle(a.id,'title'),a.title_copied?'copy-done':''),button(a.body_copied?'✓ 正文已复制':'复制正文',()=>copyArticle(a.id,'body'),a.body_copied?'copy-done':'primary'));card.append(actions);list.append(card)}}
+async function load(){try{articles=(await api('/api/articles')).articles.map(overlay);render()}catch(e){error(e.message)}}
+async function clipboard(text){if(navigator.clipboard&&navigator.clipboard.writeText){try{await navigator.clipboard.writeText(text);return}catch{}}const f=el('textarea','');f.value=text;f.style.cssText='position:fixed;top:0;left:0;opacity:0.01;width:2px;height:2px';document.body.append(f);f.focus();f.select();f.setSelectionRange(0,f.value.length);const ok=document.execCommand('copy');f.remove();if(!ok)throw new Error('复制失败，请检查浏览器剪贴板权限')}
+async function copyArticle(id,field){try{const cached=articles.find(a=>a.id===id);if(cached){await clipboard(cached[field])}else{const value=api('/api/articles/'+encodeURIComponent(id)).then(r=>r.article[field]);if(navigator.clipboard&&typeof ClipboardItem==='function'&&navigator.clipboard.write){try{await navigator.clipboard.write([new ClipboardItem({'text/plain':value.then(t=>new Blob([t],{type:'text/plain'}))})])}catch{await clipboard(await value)}}else await clipboard(await value)}try{if(owner){await api('/api/articles/'+encodeURIComponent(id)+'/copy','POST',{field});await load()}else markLocal(id,field);toast(field==='title'?'标题已复制':'正文已复制')}catch{toast('文字已复制，状态同步失败，请刷新')}}catch(e){toast(e.message)}}
+function changeFilter(){page=1;selected.clear();render()}
+$('prev').addEventListener('click',()=>{page--;render();window.scrollTo(0,0)});$('next').addEventListener('click',()=>{page++;render();window.scrollTo(0,0)});
+document.querySelectorAll('.filter').forEach(b=>b.addEventListener('click',()=>{filter=b.dataset.filter;document.querySelectorAll('.filter').forEach(x=>{x.classList.toggle('active',x===b);x.setAttribute('aria-pressed',x===b?'true':'false')});changeFilter()}));
+$('select-page').addEventListener('click',()=>{currentRows().forEach(a=>selected.add(a.id));render()});$('select-all').addEventListener('click',()=>{filtered().forEach(a=>selected.add(a.id));render()});$('clear-select').addEventListener('click',()=>{selected.clear();render()});$('delete-selected').addEventListener('click',()=>{if(!owner||!selected.size)return;deleteIds=[...selected];$('delete-message').textContent='确定删除已选中的 '+deleteIds.length+' 篇文章？文章将从网站云端数据库移除，无法在文章库恢复。';$('confirm-delete').showModal()});$('cancel-delete').addEventListener('click',()=>$('confirm-delete').close());$('confirm-button').addEventListener('click',async()=>{$('confirm-button').disabled=true;$('cancel-delete').disabled=true;try{const r=await api('/api/articles/delete','POST',{ids:deleteIds});for(const id of deleteIds)selected.delete(id);$('confirm-delete').close();toast('已从云端删除 '+r.deleted+' 篇');await load()}catch(e){toast(e.message)}finally{$('confirm-button').disabled=false;$('cancel-delete').disabled=false}});
+function updateRole(){ $('owner-badge').classList.toggle('hidden',!owner);$('selection').classList.toggle('hidden',!owner);$('login').classList.toggle('hidden',owner);$('logout').classList.toggle('hidden',!owner);$('footer').textContent=owner?'复制状态跨设备同步。全选全部包含当前筛选结果中的所有页面。':'免登录可复制，复制状态保存在本浏览器；登录管理后可删除并同步状态。'; }
+$('login').addEventListener('click',()=>{$('login-error').textContent='';$('login-dialog').showModal()});
+$('cancel-login').addEventListener('click',()=>{$('login-dialog').close();$('login-password').value=''});
+$('login-form').addEventListener('submit',async e=>{e.preventDefault();$('submit-login').disabled=true;$('login-error').textContent='';try{await loginAccount($('login-email').value.trim(),$('login-password').value);owner=true;selected.clear();updateRole();$('login-dialog').close();$('login-password').value='';await load()}catch(e){storeSession(null);$('login-error').textContent=e.message}finally{$('submit-login').disabled=false}});
+$('logout').addEventListener('click',async()=>{const t=session?.access_token;storeSession(null);owner=false;selected.clear();updateRole();if(t)request('/auth/v1/logout',{method:'POST',token:t}).catch(()=>{});await load();});
+(async()=>{try{owner=(await api('/api/session')).owner;if(!owner)storeSession(null);updateRole();await load()}catch(e){storeSession(null);owner=false;updateRole();await load();toast('登录已退出，请重新登录')}})();
+</script></body></html>
