@@ -37,21 +37,23 @@ async function token(){
 }
 async function rest(path,opt={}){return request('/rest/v1/'+path,{...opt,token:await token()})}
 async function rpc(name,value={}){return rest('rpc/'+name,{method:'POST',value})}
-const DEVICE_KEY='article-claim-device-v2',VISIT_KEY='article-title-visit-v2';
+const DEVICE_KEY='article-claim-device-v2',VISIT_KEY='article-title-visit-v2',LAST_KEY='article-title-last-v2';
 function device(){
  let v;try{v=localStorage.getItem(DEVICE_KEY);if(!/^[0-9a-f]{64}$/.test(v||'')){v=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');localStorage.setItem(DEVICE_KEY,v);v=localStorage.getItem(DEVICE_KEY)}if(!/^[0-9a-f]{64}$/.test(v))throw Error()}catch{throw new Error('浏览器无法保存领取身份，请允许网站存储后重试。')}return v;
 }
 let titlePins=Object.create(null);try{const saved=JSON.parse(sessionStorage.getItem(VISIT_KEY)||'{}');for(const [k,v] of Object.entries(saved))if(typeof v==='string')titlePins[k]=v}catch{}
+let titleLast=Object.create(null);try{const saved=JSON.parse(localStorage.getItem(LAST_KEY)||'{}');for(const [k,v] of Object.entries(saved))if(typeof v==='string')titleLast[k]=v}catch{}
 function titleKey(t){return String(t).normalize('NFKC').replace(/ /g,' ').trim().replace(/\s+/g,' ')}
 function visibleVersions(rows){
  if(owner)return rows;
  const grouped=new Map();for(const a of rows){const k=titleKey(a.title);if(!grouped.has(k))grouped.set(k,[]);grouped.get(k).push(a)}
  for(const [key,group] of grouped){
   if(Object.hasOwn(titlePins,key))continue;
-  const candidate=group.find(a=>a.mine&&!(a.title_copied&&a.body_copied))||group.find(a=>!a.claimed)||group.find(a=>a.mine);
-  if(candidate)titlePins[key]=candidate.id;
+  const unfinished=group.find(a=>a.mine&&!(a.title_copied&&a.body_copied));const available=group.filter(a=>!a.claimed);const previous=available.findIndex(a=>a.id===titleLast[key]);const next=available.length?available[(previous+1)%available.length]:null;
+  const candidate=unfinished||next||group.find(a=>a.mine);
+  if(candidate){titlePins[key]=candidate.id;titleLast[key]=candidate.id;}
  }
- try{sessionStorage.setItem(VISIT_KEY,JSON.stringify(titlePins))}catch{}
+ try{sessionStorage.setItem(VISIT_KEY,JSON.stringify(titlePins));localStorage.setItem(LAST_KEY,JSON.stringify(titleLast))}catch{}
  return rows.filter(a=>titlePins[titleKey(a.title)]===a.id)
 }
 async function listRows(){const rows=[];for(let offset=0;;offset+=100){const batch=await rpc('article_list_v2',{p_device:device(),p_limit:100,p_offset:offset});if(!Array.isArray(batch))throw new Error('数据库返回异常');rows.push(...batch);if(batch.length<100)return rows}}
