@@ -9,7 +9,7 @@ dialog label{display:block;margin-bottom:12px;font-size:14px}dialog input{displa
 .preview-head button{flex:none;padding:7px 11px}
 .preview-content{padding:14px 18px;overflow-y:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:17px;line-height:1.8;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overscroll-behavior:contain}
 .preview-actions{display:flex;flex-wrap:wrap;gap:8px;padding:12px 18px;border-top:1px solid var(--border)}
-.preview-actions .muted{font-size:13px;flex-basis:100%}
+.preview-actions .muted{font-size:13px;flex-basis:100%}.preview-copy-toast{margin:0 13px 12px;padding:6px 10px;background:#182942;color:white;border-radius:8px;text-align:center;font-size:14px}.preview-copy-toast:empty{display:none}
 @media(max-width:420px){#preview-dialog{max-height:93dvh;width:calc(100% - 16px)}.preview-head,.preview-content,.preview-actions{padding-left:13px;padding-right:13px}}
 </style></head><body><main><header><div><h1>我的文章库</h1><p class="muted">每页10篇 · 云端文章</p></div><span class="badge hidden" id="owner-badge">管理员</span><button class="badge hidden" id="login">登录管理</button><button class="badge hidden" id="logout">退出</button></header>
 <section class="metrics"><div class="metric"><strong id="total">—</strong><span>全部文章</span></div><div class="metric"><strong id="pending">—</strong><span id="pending-label">未领取</span></div><div class="metric"><strong id="copied">—</strong><span id="copied-label">我的领取</span></div></section>
@@ -22,33 +22,48 @@ dialog label{display:block;margin-bottom:12px;font-size:14px}dialog input{displa
 <dialog id="preview-dialog" aria-labelledby="preview-title">
 <div class="preview-head"><h2 id="preview-title">文章详情</h2><button id="preview-close" aria-label="关闭详情">关闭</button></div>
 <div id="preview-body" class="preview-content" tabindex="0" aria-live="polite">正在读取正文…</div>
-<div id="preview-actions" class="preview-actions"></div>
+<div id="preview-actions" class="preview-actions"></div><div id="preview-copy-toast" class="preview-copy-toast" role="status" aria-live="polite"></div>
 </dialog>
 <script>
-'use strict';const $=id=>document.getElementById(id),PAGE_SIZE=10;let articles=[],filter='all',page=1,owner=false,selected=new Set(),toastTimer,deleteIds=[],busy=new Set(),loadVersion=0,previewId=null,previewVersion=0;
+'use strict';const $=id=>document.getElementById(id),PAGE_SIZE=10;let articles=[],filter='all',page=1,owner=false,selected=new Set(),toastTimer,deleteIds=[],busy=new Map(),loadVersion=0,previewId=null,previewVersion=0,identityEpoch=0,identityReady=false,copyStorageTimer=null;
 const formatter=new Intl.DateTimeFormat('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Shanghai',hour12:false});
 function date(s){try{return formatter.format(new Date(s))}catch{return s}}
-function toast(s){$('toast').textContent=s;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').textContent='',2700)}
+function toast(s){$('toast').textContent=s;$('preview-copy-toast').textContent=$('preview-dialog').open?s:'';clearTimeout(toastTimer);toastTimer=setTimeout(()=>{$('toast').textContent='';$('preview-copy-toast').textContent=''},2700)}
 function error(s){$('notice').textContent=s;$('notice').classList.add('error')}
 const CONFIG={url:"https://vpmvxqffdythiqwbqlvs.supabase.co",key:"sb_publishable_WRF5XmxGJI_D_2kVYTsnqA_0xpGXZ47"};
 const SESSION_KEY='article-workbench-session-v2:'+CONFIG.url;let session=null,refreshInFlight=null;
 try{session=JSON.parse(sessionStorage.getItem(SESSION_KEY)||'null')}catch{}
 function storeSession(s){session=s;try{if(s)sessionStorage.setItem(SESSION_KEY,JSON.stringify(s));else sessionStorage.removeItem(SESSION_KEY)}catch{}}
 function configured(){return /^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(CONFIG.url)&&(/^(sb_publishable_|eyJ)/.test(CONFIG.key))}
-async function request(path,{method='GET',value,token,headers={}}={}){
+async function request(path,{method='GET',value,token,headers={},signal}={}){
  if(!configured())throw new Error('云端数据库还未配置，请等待部署完成。');
  const h={apikey:CONFIG.key,...headers};
  if(token)h.Authorization='Bearer '+token;
  if(value!==undefined)h['Content-Type']='application/json';
- let res;try{res=await fetch(CONFIG.url+path,{method,headers:h,body:value===undefined?undefined:JSON.stringify(value),cache:'no-store'})}catch{throw new Error('云数据库连接失败，请检查网络或稍后重试。')}
+ let res;try{res=await fetch(CONFIG.url+path,{method,headers:h,body:value===undefined?undefined:JSON.stringify(value),cache:'no-store',signal})}catch{throw new Error('云数据库连接失败，请检查网络或稍后重试。')}
  const out=await res.json().catch(()=>null);
  if(!res.ok){let e=new Error(res.status===401?'登录已失效，请重新登录':res.status===403?'没有此操作权限':res.status>=500?'云数据库暂时不可用，请稍后重试':out?.msg||out?.message||'操作失败，请稍后重试');e.status=res.status;throw e}
  return out;
 }
 async function token(){
- if(!session)return null;if(session.expires_at>Date.now()/1000+60)return session.access_token;
- if(!refreshInFlight)refreshInFlight=(async()=>{try{const r=await request('/auth/v1/token?grant_type=refresh_token',{method:'POST',value:{refresh_token:session.refresh_token}});storeSession({...r,expires_at:r.expires_at||Date.now()/1000+r.expires_in});return session.access_token}catch{storeSession(null);throw new Error('登录已失效，请重新登录')}finally{refreshInFlight=null}})();
- return refreshInFlight;
+ if(!session)return null;
+ const expected=session;
+ if(expected.expires_at>Date.now()/1000+60)return expected.access_token;
+ // A refresh belongs to the session that started it, not a later login.
+ if(refreshInFlight?.session===expected)return refreshInFlight.promise;
+ const flight={session:expected,promise:null};refreshInFlight=flight;
+ flight.promise=(async()=>{
+  try{
+   const r=await request('/auth/v1/token?grant_type=refresh_token',{method:'POST',value:{refresh_token:expected.refresh_token}});
+   if(session!==expected)throw Error('登录状态已改变');
+   const next={...r,user:r.user||expected.user,expires_at:r.expires_at||Date.now()/1000+r.expires_in};
+   storeSession(next);return next.access_token;
+  }catch(e){
+   if(session===expected){storeSession(null);beginIdentityChange();owner=false;finishIdentityChange();void load()}
+   throw Error('登录已失效，请重新登录');
+  }finally{if(refreshInFlight===flight)refreshInFlight=null}
+ })();
+ return flight.promise;
 }
 async function rest(path,opt={}){return request('/rest/v1/'+path,{...opt,token:await token()})}
 async function rpc(name,value={}){return rest('rpc/'+name,{method:'POST',value})}
@@ -71,16 +86,188 @@ function visibleVersions(rows){
  try{sessionStorage.setItem(VISIT_KEY,JSON.stringify(titlePins));localStorage.setItem(LAST_KEY,JSON.stringify(titleLast))}catch{}
  return rows.filter(a=>titlePins[titleKey(a.title)]===a.id)
 }
-async function listRows(){const rows=[];for(let offset=0;;offset+=100){const batch=await rpc('article_list_v2',{p_device:device(),p_limit:100,p_offset:offset});if(!Array.isArray(batch))throw new Error('数据库返回异常');rows.push(...batch);if(batch.length<100)return rows}}
+// Scope every claim and status completion to the exact identity that copied.
+function adminId(s){
+ if(typeof s?.user?.id==='string'&&s.user.id)return s.user.id;
+ try{const b=s.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');const sub=JSON.parse(atob(b)).sub;return typeof sub==='string'?sub:null}catch{return null}
+}
+function identityContext(){
+ if(!identityReady)return null;
+ const d=device();
+ if(owner){const id=adminId(session);if(!id)return null;return {key:'admin:'+id,device:d,admin:true,epoch:identityEpoch}}
+ if(session)return null;
+ return {key:'device:'+d,device:d,admin:false,epoch:identityEpoch};
+}
+function isCurrent(ctx){
+ try{const c=identityContext();return !!ctx&&!!c&&c.key===ctx.key&&c.device===ctx.device&&c.epoch===ctx.epoch}catch{return false}
+}
+function assertCurrent(ctx){if(!isCurrent(ctx)){const e=new Error('领取身份已变化，请重新选择文章');e.identityChanged=true;throw e}}
+async function scopedRpc(ctx,name,value,signal){
+ assertCurrent(ctx);
+ const access=ctx.admin?await token():null;
+ assertCurrent(ctx);
+ if(ctx.admin&&!access)throw Error('登录已失效，请重新登录');
+ return request('/rest/v1/rpc/'+name,{method:'POST',value,token:access,signal});
+}
+async function listRows(ctx=identityContext()){
+ const rows=[];for(let offset=0;;offset+=100){
+  const batch=await scopedRpc(ctx,'article_list_v2',{p_device:ctx.device,p_limit:100,p_offset:offset});
+  if(!Array.isArray(batch))throw new Error('数据库返回异常');
+  rows.push(...batch);if(batch.length<100)return rows
+ }
+}
 async function api(path,method='GET',value){
  if(path==='/api/session'){if(!session)return {owner:false};try{return {owner:(await rpc('article_is_admin'))===true}}catch(e){if(!session||e.status===401){storeSession(null);return {owner:false}}throw e}}
  if(path==='/api/articles')return {articles:await listRows()};
- if(path==='/api/articles/delete'&&method==='POST'){let deleted=0;for(let i=0;i<value.ids.length;i+=5000)deleted+=await rpc('article_delete_many',{p_ids:value.ids.slice(i,i+5000)});return {deleted}}
+ if(path==='/api/articles/delete'&&method==='POST'){const ctx=identityContext();let deleted=0;for(let i=0;i<value.ids.length;i+=5000)deleted+=await scopedRpc(ctx,'article_delete_many',{p_ids:value.ids.slice(i,i+5000)});return {deleted}}
  throw new Error('操作不存在');
 }
-function preview(id){return rpc('article_preview_v3',{p_device:device(),p_id:id})}
-function claim(id,field){return rpc('article_claim_copy_v2',{p_device:device(),p_id:id,p_field:field})}
-function completeCopy(id,field){return rpc('article_complete_copy_v2',{p_device:device(),p_id:id,p_field:field})}
+function preview(id,ctx=identityContext()){return scopedRpc(ctx,'article_preview_v3',{p_device:ctx.device,p_id:id})}
+function claim(id,field,ctx){return scopedRpc(ctx,'article_claim_copy_v2',{p_device:ctx.device,p_id:id,p_field:field})}
+function completeCopy(id,field,ctx,signal){return scopedRpc(ctx,'article_complete_copy_v2',{p_device:ctx.device,p_id:id,p_field:field},signal)}
+// Per-field local journal. It contains only article IDs and copy-confirmation
+// metadata; content and auth tokens are never saved. LocalStorage keys isolate
+// administrators by their account ID and public users by their device ID.
+// One key per field also avoids sibling tabs overwriting each other's queue.
+const COPY_KEY='article-copy-state-v4:'+CONFIG.url+':';
+const volatileCopies=new Map(),claimHints=new Map(),syncTimers=new Map(),syncRunning=new Set();
+function markerPrefix(ctx){return COPY_KEY+encodeURIComponent(ctx.key)+':'}
+function markerKey(ctx,id,field){return markerPrefix(ctx)+encodeURIComponent(id)+':'+field}
+function validMarker(m){
+ return m&&typeof m.id==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(m.id)&&['title','body'].includes(m.field)&&['pending','confirmed','terminal'].includes(m.phase)&&Number.isFinite(m.nextAt)&&Number.isInteger(m.attempts)&&m.attempts>=0;
+}
+function readMarker(ctx,id,field){
+ const key=markerKey(ctx,id,field);let m=null;
+ try{const r=JSON.parse(localStorage.getItem(key)||'null');if(validMarker(r)&&r.id===id&&r.field===field)m=r}catch{}
+ return m||volatileCopies.get(key)||null;
+}
+function saveMarker(ctx,m){
+ const key=markerKey(ctx,m.id,m.field);
+ try{localStorage.setItem(key,JSON.stringify(m));volatileCopies.delete(key)}
+ catch{volatileCopies.set(key,m)}
+}
+function removeMarker(ctx,id,field){
+ const key=markerKey(ctx,id,field);try{localStorage.removeItem(key)}catch{}volatileCopies.delete(key);
+}
+function identityMarkers(ctx){
+ const prefix=markerPrefix(ctx),found=new Map();
+ try{for(let i=0;i<localStorage.length;i++){
+  const key=localStorage.key(i);if(!key?.startsWith(prefix))continue;
+  try{const m=JSON.parse(localStorage.getItem(key)||'null');if(validMarker(m)&&key===markerKey(ctx,m.id,m.field))found.set(key,m)}catch{}
+ }}catch{}
+ for(const [key,m] of volatileCopies)if(key.startsWith(prefix)&&validMarker(m)&&!found.has(key))found.set(key,m);
+ return [...found.values()];
+}
+function rememberCopy(ctx,id,field){
+ // The same field is monotonic. Recopying need not reset a pending retry
+ // or send another RPC that an earlier copy has already confirmed.
+ if(!readMarker(ctx,id,field))saveMarker(ctx,{id,field,phase:'pending',attempts:0,nextAt:Date.now()});
+}
+function hintKey(ctx,id){return ctx.key+'\n'+id}
+function markLocal(ctx,id,field){
+ if(!isCurrent(ctx))return;
+ // Invalidate in-flight list reads begun before this local transition.
+ loadVersion++;
+ claimHints.set(hintKey(ctx,id),true);
+ const a=articles.find(x=>x.id===id);
+ if(a){
+  a.claimed=true;a.mine=true;
+  if(!a.claimed_at)a.claimed_at=new Date().toISOString();
+  if(field)a[field+'_copied']=true;
+ }
+}
+function mergeLocal(rows,ctx){
+ const old=new Map(articles.map(a=>[a.id,a]));
+ // Snapshot the current UI only if it belongs to the same role. Role
+ // switches clear articles synchronously before any other identity loads.
+ return rows.map(row=>{
+  const a={...row};
+  if(a.claimed&&!a.mine){
+   claimHints.delete(hintKey(ctx,a.id));
+   for(const f of ['title','body'])removeMarker(ctx,a.id,f);
+   return a;
+  }
+  const prior=old.get(a.id);
+  const ms=['title','body'].map(f=>[f,readMarker(ctx,a.id,f)]);
+  for(const item of ms)if(item[1]?.phase==='terminal'&&!row.mine&&!prior?.mine){removeMarker(ctx,a.id,item[0]);item[1]=null}
+  const ownHint=claimHints.has(hintKey(ctx,a.id))||ms.some(([,m])=>!!m)||(prior?.mine&&prior.claimed);
+  // Readback from the server is the first point at which a journal marker
+  // can be discarded. Successful RPC alone is not a list-state readback.
+  if(row.mine&&row.claimed)claimHints.delete(hintKey(ctx,a.id));
+  for(const [field,m] of ms){
+   if(row.mine&&row[field+'_copied'])removeMarker(ctx,a.id,field);
+   if(m||prior?.mine&&prior[field+'_copied'])a[field+'_copied']=true;
+  }
+  if(ownHint){a.mine=true;a.claimed=true;a.claimed_at=a.claimed_at||prior?.claimed_at||new Date().toISOString()}
+  return a;
+ });
+}
+function canSync(){return !document.hidden&&navigator.onLine!==false}
+function scheduleCopySync(ctx,minimum=0){
+ if(!isCurrent(ctx)||!canSync()||syncRunning.has(ctx.key))return;
+ const pending=identityMarkers(ctx).filter(x=>x.phase==='pending');
+ if(!pending.length)return;
+ const next=Math.max(Date.now()+minimum,Math.min(...pending.map(x=>x.nextAt)));
+ const prev=syncTimers.get(ctx.key);
+ if(prev&&prev.when<=next&&prev.epoch===ctx.epoch)return;
+ if(prev)clearTimeout(prev.timer);
+ const timer=setTimeout(()=>{
+  if(syncTimers.get(ctx.key)?.timer!==timer)return;
+  syncTimers.delete(ctx.key);
+  void drainCopySync(ctx);
+ },Math.max(0,next-Date.now()));
+ syncTimers.set(ctx.key,{timer,when:next,epoch:ctx.epoch});
+}
+async function syncOne(ctx,m){
+ if(!isCurrent(ctx))return;
+ const old=readMarker(ctx,m.id,m.field);
+ if(!old||old.phase!=='pending'||old.nextAt>Date.now())return;
+ let signal;
+ try{if(typeof AbortSignal!=='undefined'&&typeof AbortSignal.timeout==='function')signal=AbortSignal.timeout(15000)}catch{}
+ try{
+  await completeCopy(m.id,m.field,ctx,signal);
+  // The request used the captured identity even if the UI switched roles
+  // while it was in-flight. Only update that identity's journal.
+  const current=readMarker(ctx,m.id,m.field);
+  if(current&&current.phase==='pending')saveMarker(ctx,{...current,phase:'confirmed',attempts:0,nextAt:0});
+  return true;
+ }catch(e){
+  if(e.identityChanged)return;
+  const current=readMarker(ctx,m.id,m.field);
+  if(!current||current.phase!=='pending')return;
+  if([400,403,404,410].includes(e.status)){saveMarker(ctx,{...current,phase:'terminal',nextAt:0});return}
+  const attempts=current.attempts+1;
+  const delay=Math.min(300000,1000*2**Math.min(attempts,9));
+  saveMarker(ctx,{...current,attempts,nextAt:Date.now()+delay});
+  // Clipboard success is final; background synchronization failure must
+  // never replace its success toast or reverse local copied-state.
+ }
+}
+async function drainCopySync(ctx){
+ if(!isCurrent(ctx)||!canSync()||syncRunning.has(ctx.key))return;
+ syncRunning.add(ctx.key);
+ try{
+  // Up to two independent fields can complete together. Missing rows and
+  // network errors are retried only under this captured identity.
+  const due=identityMarkers(ctx).filter(x=>x.phase==='pending'&&x.nextAt<=Date.now()).slice(0,2);
+  const results=await Promise.allSettled(due.map(m=>syncOne(ctx,m)));
+  if(isCurrent(ctx)&&!busy.size&&results.some(r=>r.status==='fulfilled'&&r.value===true))void load();
+ }finally{
+  syncRunning.delete(ctx.key);
+  // If the same account logged out/in while this request was running,
+  // create a fresh context rather than using the stale epoch.
+  try{const next=identityContext();if(next?.key===ctx.key)scheduleCopySync(next)}catch{}
+ }
+}
+function wakeCopySync(){try{const ctx=identityContext();if(ctx)scheduleCopySync(ctx)}catch{}}
+function beginIdentityChange(){
+ identityReady=false;identityEpoch++;loadVersion++;busy.clear();articles=[];selected.clear();
+ for(const x of syncTimers.values())clearTimeout(x.timer);
+ syncTimers.clear();clearTimeout(copyStorageTimer);copyStorageTimer=null;
+ if($('preview-dialog').open)$('preview-dialog').close();
+ render();refreshPreviewActions();
+}
+function finishIdentityChange(){identityReady=true;updateRole();wakeCopySync()}
 async function loginAccount(email,password){
  const r=await request('/auth/v1/token?grant_type=password',{method:'POST',value:{email,password}});
  storeSession({...r,expires_at:r.expires_at||Date.now()/1000+r.expires_in});
@@ -110,41 +297,89 @@ function refreshPreviewActions(){
  actions.append(el('div','muted',a.claimed?'已领取，可以继续复制。':'查看不会领取；首次点击复制标题或正文才会领取。'),bt,bb);
 }
 async function openPreview(id){
- const a=articles.find(x=>x.id===id);if(!a)return;
+ const a=articles.find(x=>x.id===id),ctx=identityContext();if(!a||!ctx)return;
  previewId=id;const v=++previewVersion;
  $('preview-title').textContent=a.title;
  $('preview-body').textContent='正在读取正文…';
  $('preview-body').scrollTop=0;
  if(!$('preview-dialog').open)$('preview-dialog').showModal();
  refreshPreviewActions();
- try{const rows=await preview(id);if(v!==previewVersion||previewId!==id)return;
+ try{const rows=await preview(id,ctx);if(v!==previewVersion||previewId!==id||!isCurrent(ctx))return;
  const r=Array.isArray(rows)?rows[0]:null;
  if(!r||r.id!==id||typeof r.body!=='string'){ $('preview-body').textContent='这篇文章已被其他用户领取或删除。';$('preview-actions').replaceChildren(el('div','muted','请返回列表选择其他文章。'));await load();return }
  $('preview-title').textContent=r.title;$('preview-body').textContent=r.body;
- }catch(e){if(v===previewVersion&&previewId===id){$('preview-body').textContent=e.message||'正文读取失败，请重试。'}}
+ }catch(e){if(v===previewVersion&&previewId===id&&isCurrent(ctx)){$('preview-body').textContent=e.message||'正文读取失败，请重试。'}}
 }
 $('preview-close').addEventListener('click',()=>$('preview-dialog').close());
 $('preview-dialog').addEventListener('close',()=>{previewId=null;previewVersion++;$('preview-body').textContent='';$('preview-actions').replaceChildren()});
 $('preview-body').addEventListener('contextmenu',e=>e.preventDefault());
 $('preview-body').addEventListener('copy',e=>e.preventDefault());
-async function load(){const v=++loadVersion;try{const rows=(await api('/api/articles')).articles;if(v!==loadVersion)return;articles=visibleVersions(rows);render();refreshPreviewActions()}catch(e){if(v===loadVersion)error(e.message)}}
-async function clipboard(text){if(navigator.clipboard&&navigator.clipboard.writeText){try{await navigator.clipboard.writeText(text);return}catch{}}const f=el('textarea','');f.value=text;f.style.cssText='position:fixed;top:0;left:0;opacity:0.01;width:2px;height:2px';document.body.append(f);f.focus();f.select();f.setSelectionRange(0,f.value.length);const ok=document.execCommand('copy');f.remove();if(!ok)throw new Error('复制失败，请检查浏览器剪贴板权限')}
+async function load(){
+ let ctx;try{ctx=identityContext()}catch(e){error(e.message);return}
+ if(!ctx)return;
+ const v=++loadVersion;
+ try{
+  const rows=await listRows(ctx);
+  if(v!==loadVersion||!isCurrent(ctx))return;
+  articles=visibleVersions(mergeLocal(rows,ctx));render();refreshPreviewActions();scheduleCopySync(ctx);
+ }catch(e){if(v===loadVersion&&isCurrent(ctx))error(e.message)}
+}
+async function clipboard(text,ctx){
+ assertCurrent(ctx);
+ if(navigator.clipboard&&navigator.clipboard.writeText){
+  try{await navigator.clipboard.writeText(text);return}catch{}
+ }
+ assertCurrent(ctx);
+ const f=el('textarea','');f.value=text;f.style.cssText='position:fixed;top:0;left:0;opacity:0.01;width:2px;height:2px';
+ ($('preview-dialog').open?$('preview-dialog'):document.body).append(f);
+ let ok=false;try{f.focus();f.select();f.setSelectionRange(0,f.value.length);ok=document.execCommand('copy')}finally{f.remove()}
+ if(!ok)throw new Error('复制失败，请检查浏览器剪贴板权限');
+}
 async function copyArticle(id,field){
- if(busy.has(id))return;busy.add(id);render();refreshPreviewActions();
+ if(!['title','body'].includes(field)||busy.has(id))return;
+ let ctx;try{ctx=identityContext()}catch(e){toast(e.message);return}
+ const a=articles.find(x=>x.id===id);
+ if(!ctx||!a||(a.claimed&&!a.mine)){toast('文章不可复制，请重新选择');return}
+ const op={};busy.set(id,op);render();refreshPreviewActions();
  let claimed=false,copied=false;
  try{
-  const textPromise=claim(id,field).then(t=>{if(typeof t!=='string')throw Error('文章内容异常');claimed=true;return t});
-  // Pass a promised blob to the clipboard within the user's click event (also supports Safari).
+  // Start atomic claim inside the click handler. Safari requires the
+  // ClipboardItem to be initiated within the original click gesture:
+  // its promised text is only fulfilled AFTER the ownership RPC succeeds.
+  const textPromise=claim(id,field,ctx).then(t=>{
+   if(typeof t!=='string')throw Error('文章内容异常');
+   claimed=true;markLocal(ctx,id);assertCurrent(ctx);
+   return t;
+  });
+  void textPromise.catch(()=>{});
   if(navigator.clipboard&&typeof ClipboardItem==='function'&&navigator.clipboard.write){
-   try{await navigator.clipboard.write([new ClipboardItem({'text/plain':textPromise.then(t=>new Blob([t],{type:'text/plain'}))})]);copied=true}catch{await clipboard(await textPromise);copied=true}
-  }else{await clipboard(await textPromise);copied=true}
-  await completeCopy(id,field);toast(field==='title'?'标题已复制':'正文已复制');
+   const blobPromise=textPromise.then(t=>new Blob([t],{type:'text/plain'}));void blobPromise.catch(()=>{});
+   try{
+    await navigator.clipboard.write([new ClipboardItem({'text/plain':blobPromise})]);
+    await textPromise;copied=true;
+   }catch{
+    const text=await textPromise;assertCurrent(ctx);await clipboard(text,ctx);copied=true;
+   }
+  }else{const text=await textPromise;assertCurrent(ctx);await clipboard(text,ctx);copied=true}
  }catch(e){
-  if(copied)toast('文字已复制，状态同步失败，请重新复制');
-  else if(claimed)toast('文章已领取，复制失败，请再次点击复制');
-  else if(e.status===403||e.status===401||e.status===404||e.status===400)toast('文章已被其他用户领取或删除，请选择其他文章');
-  else toast(e.message||'复制失败，请重试');
- }finally{busy.delete(id);await load()}
+  if(isCurrent(ctx)){
+   if(claimed)toast('文章已领取，复制失败，请再次点击复制');
+   else if(e.status===403||e.status===401||e.status===404||e.status===400)toast('文章已被其他用户领取或删除，请选择其他文章');
+   else toast(e.message||'复制失败，请重试');
+  }
+ }finally{
+  // Clipboard success (not RPC completion) controls the immediate UI.
+  // Persist first, then release the busy lock and display the success.
+  // Never allow a late older operation to release a newer operation's lock.
+  if(copied){rememberCopy(ctx,id,field);markLocal(ctx,id,field)}
+  if(busy.get(id)===op)busy.delete(id);
+  if(isCurrent(ctx)){
+   if(copied)toast(field==='title'?'标题已复制':'正文已复制');
+   render();refreshPreviewActions();
+   if(copied)scheduleCopySync(ctx);
+   else void load();
+  }
+ }
 }
 function changeFilter(){page=1;selected.clear();render()}
 $('prev').addEventListener('click',()=>{page--;render();window.scrollTo(0,0)});$('next').addEventListener('click',()=>{page++;render();window.scrollTo(0,0)});
@@ -153,8 +388,35 @@ $('select-page').addEventListener('click',()=>{currentRows().forEach(a=>selected
 function updateRole(){ $('owner-badge').classList.toggle('hidden',!owner);$('selection').classList.toggle('hidden',!owner);$('login').classList.toggle('hidden',owner);$('logout').classList.toggle('hidden',!owner);$('copied-label').textContent=owner?'已领取':'我的领取';$('claim-filter').textContent=owner?'已领取':'我的领取';$('footer').textContent=owner?'全选全部包含当前筛选结果中的所有页面。':'查看详情不领取；首次复制即领取。同标题每次访问仅显示一篇。'; }
 $('login').addEventListener('click',()=>{$('login-error').textContent='';$('login-dialog').showModal()});
 $('cancel-login').addEventListener('click',()=>{$('login-dialog').close();$('login-password').value=''});
-$('login-form').addEventListener('submit',async e=>{e.preventDefault();$('submit-login').disabled=true;$('login-error').textContent='';try{await loginAccount($('login-email').value.trim(),$('login-password').value);owner=true;selected.clear();updateRole();$('login-dialog').close();$('login-password').value='';await load()}catch(e){storeSession(null);$('login-error').textContent=e.message}finally{$('submit-login').disabled=false}});
-$('logout').addEventListener('click',async()=>{const t=session?.access_token;storeSession(null);owner=false;selected.clear();updateRole();if(t)request('/auth/v1/logout',{method:'POST',token:t}).catch(()=>{});await load();});
-window.addEventListener('focus',()=>{if(!busy.size)load()});document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!busy.size)load()});setInterval(()=>{if(!document.hidden&&!busy.size)load()},12000);
-(async()=>{try{owner=(await api('/api/session')).owner;if(!owner)storeSession(null);updateRole();await load()}catch(e){storeSession(null);owner=false;updateRole();await load();toast('登录已退出，请重新登录')}})();
+$('login-form').addEventListener('submit',async e=>{
+ e.preventDefault();$('submit-login').disabled=true;$('login-error').textContent='';
+ beginIdentityChange();
+ try{
+  await loginAccount($('login-email').value.trim(),$('login-password').value);
+  owner=true;finishIdentityChange();$('login-dialog').close();$('login-password').value='';await load();
+ }catch(e){storeSession(null);owner=false;finishIdentityChange();$('login-error').textContent=e.message;await load()}
+ finally{$('submit-login').disabled=false}
+});
+$('logout').addEventListener('click',async()=>{
+ const t=session?.access_token;beginIdentityChange();storeSession(null);owner=false;finishIdentityChange();
+ if(t)request('/auth/v1/logout',{method:'POST',token:t}).catch(()=>{});
+ await load();
+});
+window.addEventListener('focus',()=>{wakeCopySync();if(!busy.size)void load()});
+window.addEventListener('online',()=>{wakeCopySync();if(!busy.size)void load()});
+window.addEventListener('storage',e=>{
+ try{
+  const ctx=identityContext();if(!ctx||!e.key?.startsWith(markerPrefix(ctx)))return;
+  clearTimeout(copyStorageTimer);copyStorageTimer=setTimeout(()=>{
+   if(!isCurrent(ctx))return;
+   wakeCopySync();if(!busy.size)void load();
+  },200);
+ }catch{}
+});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){wakeCopySync();if(!busy.size)void load()}});
+setInterval(()=>{if(!document.hidden){wakeCopySync();if(!busy.size)void load()}},12000);
+(async()=>{
+ try{owner=(await api('/api/session')).owner;if(!owner)storeSession(null);finishIdentityChange();await load()}
+ catch(e){storeSession(null);owner=false;finishIdentityChange();await load();toast('登录已退出，请重新登录')}
+})();
 </script></body></html>
