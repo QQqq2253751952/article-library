@@ -79,7 +79,6 @@ function titleKey(t){return String(t).normalize('NFKC').replace(/ /g,' ').trim(
 // Separate keys avoid one tab overwriting another title's history.
 const HISTORY_KEY='article-title-claim-history-v5:'+CONFIG.url+':';
 const historyMemory=new Map();
-let visitOrder=new Map(),visitInitialized=false,visitIdentity=null,visitSerial=0;
 function historyKey(ctx,key){return HISTORY_KEY+encodeURIComponent(ctx.key)+':'+encodeURIComponent(key)}
 function titleClaimTime(ctx,key){
  const k=historyKey(ctx,key);
@@ -94,51 +93,97 @@ function rememberTitleClaim(ctx,title,claimedAt){
  if(when<=titleClaimTime(ctx,key))return;
  historyMemory.set(k,when);try{localStorage.setItem(k,String(when))}catch{}
 }
-function resetVisitOrder(){visitOrder=new Map();visitInitialized=false;visitIdentity=null;visitSerial=0}
+// Persist a 50-slot continuous 40 hot / 10 new stream. Empty slots
+// retain their category, so shortages cannot distort the stream.
+const QUEUE_KEY='article-title-queue-v6:'+CONFIG.url+':';
+const WINDOW_SIZE=50;
+let visitQueue=null,visitIdentity=null;
+function resetVisitOrder(){visitQueue=null;visitIdentity=null}
+function queueKey(ctx){return QUEUE_KEY+encodeURIComponent(ctx.key)}
+function articleKind(a){return a.title_kind==='new'?'new':'hot'}
+function completed(a){return a?.mine&&a.title_copied&&a.body_copied}
+function unfinished(a){return a?.mine&&a.claimed&&!completed(a)}
+function emptyQueue(){return {cursor:0,slots:[]}}
+function readQueue(ctx){
+ try{
+  const q=JSON.parse(localStorage.getItem(queueKey(ctx))||'null');
+  if(!q||!Number.isInteger(q.cursor)||q.cursor<0||q.cursor>=50||!Array.isArray(q.slots)||q.slots.length>50)return emptyQueue();
+  return {cursor:q.cursor,slots:q.slots.filter(s=>s&&['hot','new'].includes(s.kind)).map(s=>({kind:s.kind,key:typeof s.key==='string'?s.key:null,id:typeof s.id==='string'?s.id:null,done:s.done===true}))};
+ }catch{return emptyQueue()}
+}
+function appendSlot(q){q.slots.push({kind:q.cursor<40?'hot':'new',key:null,id:null});q.cursor=(q.cursor+1)%50}
+function recordQueueCompletion(ctx,a){
+ if(ctx?.admin||!visitQueue||visitIdentity!==ctx.key||!completed(a))return;
+ const slot=visitQueue.slots.find(s=>s.id===a.id);
+ if(slot){slot.done=true;try{localStorage.setItem(queueKey(ctx),JSON.stringify(visitQueue))}catch{}}
+}
 function visibleVersions(rows,ctx){
  if(owner||!ctx||ctx.admin)return rows;
- if(visitIdentity!==ctx.key){resetVisitOrder();visitIdentity=ctx.key}
- const first=!visitInitialized;visitInitialized=true;
- const grouped=new Map();
+ const first=visitQueue===null||visitIdentity!==ctx.key;
+ if(first){visitIdentity=ctx.key;visitQueue=readQueue(ctx)}
+ const q=visitQueue,grouped=new Map(),byId=new Map(rows.map(a=>[a.id,a]));
  for(const a of rows){
   const k=titleKey(a.title);if(!grouped.has(k))grouped.set(k,[]);grouped.get(k).push(a);
-  // Backfill history with every claim belonging to this browser, including
-  // versions hidden by the one-title-per-visit rule and pre-v5 claims.
   if(a.mine&&a.claimed)rememberTitleClaim(ctx,a.title,a.claimed_at);
  }
- const chosen=[];
- for(const [key,group] of grouped){
-  const pinned=group.find(a=>a.id===titlePins[key]);
-  const unfinished=group.filter(a=>a.mine&&!(a.title_copied&&a.body_copied));
-  const available=group.filter(a=>!a.claimed);
-  const previous=available.findIndex(a=>a.id===titleLast[key]);
-  const next=available.length?available[(previous+1)%available.length]:null;
-  // Resume an unfinished claim even if a different variant had been pinned.
-  // Within this visit retain the visible variant after completing it so the
-  // reader can still copy it again. On a new page entry, a completed pin may
-  // be replaced with an available variant; a reload counts as a new entry
-  // for that completed title, not for an unclaimed or unfinished pin.
-  const candidate=unfinished.find(a=>a.id===pinned?.id)||unfinished[0]||
-   (pinned&&!(first&&pinned.mine&&pinned.title_copied&&pinned.body_copied&&next)?pinned:null)||
-   next||group.find(a=>a.mine);
-  if(!candidate)continue;
-  titlePins[key]=candidate.id;titleLast[key]=candidate.id;
-  // Freeze ranking at entry so background synchronization never moves a
-  // card away while the reader is copying the second field. New titles
-  // appearing during a visit receive their own ranks.
-  if(!visitOrder.has(key)){
-   const when=titleClaimTime(ctx,key);
-   const priority=unfinished.length?0:available.length?(when?2:1):3;
-   visitOrder.set(key,{priority,when,serial:visitSerial++});
-  }
-  chosen.push(candidate);
+ // Reopening removes only completed positions, not unfinished claims.
+ // Other devices may have taken an unclaimed row: keep the same position
+ // and use another available variant of that title where possible.
+ if(first)q.slots=q.slots.filter(s=>!s.done&&!completed(byId.get(s.id)));
+ while(q.slots.length<WINDOW_SIZE)appendSlot(q);
+ const used=new Set(),picked=new Map();
+ function choose(s,a){
+  const k=titleKey(a.title);if(used.has(k))return false;
+  s.key=k;s.id=a.id;s.done=!!completed(a);used.add(k);picked.set(s,a);
+  titlePins[k]=a.id;titleLast[k]=a.id;return true;
  }
- try{sessionStorage.setItem(VISIT_KEY,JSON.stringify(titlePins));localStorage.setItem(LAST_KEY,JSON.stringify(titleLast))}catch{}
- chosen.sort((a,b)=>{
-  const x=visitOrder.get(titleKey(a.title)),y=visitOrder.get(titleKey(b.title));
-  return x.priority-y.priority||x.when-y.when||x.serial-y.serial;
- });
- return chosen;
+ function variant(group,k,oldId,kind){
+  const matching=group.filter(a=>articleKind(a)===kind);
+  const partial=matching.filter(unfinished);
+  const available=matching.filter(a=>!a.claimed);
+  const prior=available.findIndex(a=>a.id===titleLast[k]);
+  return partial.find(a=>a.id===oldId)||partial[0]||
+   available.find(a=>a.id===oldId)||available[(prior+1)%available.length];
+ }
+ // Retain the exact prior visible ID if possible. Completed cards remain
+ // copyable in the current visit (including optimistic background updates).
+ for(const s of q.slots){
+  if(!s.key||used.has(s.key))continue;
+  const group=grouped.get(s.key)||[],old=byId.get(s.id);
+  const a=!first&&old&&completed(old)?old:variant(group,s.key,s.id,s.kind);
+  if(a)choose(s,a);else{s.key=null;s.id=null;s.done=false}
+ }
+ // Pre-v6 unfinished claims may not yet have a slot. Resume them in their
+ // own category before filling unassigned positions with fresh articles.
+ const resumes=[...grouped].filter(([k,g])=>!used.has(k)&&g.some(unfinished));
+ for(const [k,g] of resumes){
+  const a=g.find(unfinished),kind=articleKind(a);
+  let s=q.slots.find(s=>s.kind===kind&&!picked.has(s));
+  // An existing partial copy must not be stranded even after upgrading
+  // from an older layout with no matching empty category slot.
+  if(!s)s=q.slots.find(s=>!picked.has(s));
+  if(!s)continue;
+  s.kind=kind;choose(s,a);
+ }
+ // Rank eligible titles within each category only. Unclaimed history
+ // first, then oldest claim; never return a completed article as stock.
+ const pools={hot:[],new:[]};
+ for(const [k,g] of grouped){
+  if(used.has(k))continue;
+  const kind=articleKind(g.find(unfinished)||g.find(a=>!a.claimed)||g[0]);
+  const a=variant(g,k,null,kind);
+  if(a)pools[kind].push({k,a,when:titleClaimTime(ctx,k)});
+ }
+ for(const p of Object.values(pools))p.sort((a,b)=>a.when-b.when);
+ for(const s of q.slots){
+  if(picked.has(s))continue;
+  let entry;
+  while((entry=pools[s.kind].shift())&&used.has(entry.k)){}
+  if(entry)choose(s,entry.a);
+  else{s.key=null;s.id=null;s.done=false}
+ }
+ try{localStorage.setItem(queueKey(ctx),JSON.stringify(q));sessionStorage.setItem(VISIT_KEY,JSON.stringify(titlePins));localStorage.setItem(LAST_KEY,JSON.stringify(titleLast))}catch{}
+ return q.slots.map(s=>picked.get(s)).filter(Boolean);
 }
 // Scope every claim and status completion to the exact identity that copied.
 function adminId(s){
@@ -165,7 +210,7 @@ async function scopedRpc(ctx,name,value,signal){
 }
 async function listRows(ctx=identityContext()){
  const rows=[];for(let offset=0;;offset+=100){
-  const batch=await scopedRpc(ctx,'article_list_v2',{p_device:ctx.device,p_limit:100,p_offset:offset});
+  const batch=await scopedRpc(ctx,'article_list_v6',{p_device:ctx.device,p_limit:100,p_offset:offset});
   if(!Array.isArray(batch))throw new Error('数据库返回异常');
   rows.push(...batch);if(batch.length<100)return rows
  }
@@ -228,7 +273,7 @@ function markLocal(ctx,id,field){
   a.claimed=true;a.mine=true;
   if(!a.claimed_at)a.claimed_at=new Date().toISOString();
   rememberTitleClaim(ctx,a.title,a.claimed_at);
-  if(field)a[field+'_copied']=true;
+  if(field)a[field+'_copied']=true;recordQueueCompletion(ctx,a);
  }
 }
 function mergeLocal(rows,ctx){
@@ -440,7 +485,7 @@ function changeFilter(){page=1;selected.clear();render()}
 $('prev').addEventListener('click',()=>{page--;render();window.scrollTo(0,0)});$('next').addEventListener('click',()=>{page++;render();window.scrollTo(0,0)});
 document.querySelectorAll('.filter').forEach(b=>b.addEventListener('click',()=>{filter=b.dataset.filter;document.querySelectorAll('.filter').forEach(x=>{x.classList.toggle('active',x===b);x.setAttribute('aria-pressed',x===b?'true':'false')});changeFilter()}));
 $('select-page').addEventListener('click',()=>{currentRows().forEach(a=>selected.add(a.id));render()});$('select-all').addEventListener('click',()=>{filtered().forEach(a=>selected.add(a.id));render()});$('clear-select').addEventListener('click',()=>{selected.clear();render()});$('delete-selected').addEventListener('click',()=>{if(!owner||!selected.size)return;deleteIds=[...selected];$('delete-message').textContent='确定删除已选中的 '+deleteIds.length+' 篇文章？文章将从网站云端数据库移除，无法在文章库恢复。';$('confirm-delete').showModal()});$('cancel-delete').addEventListener('click',()=>$('confirm-delete').close());$('confirm-button').addEventListener('click',async()=>{$('confirm-button').disabled=true;$('cancel-delete').disabled=true;try{const r=await api('/api/articles/delete','POST',{ids:deleteIds});for(const id of deleteIds)selected.delete(id);$('confirm-delete').close();toast('已从云端删除 '+r.deleted+' 篇');await load()}catch(e){toast(e.message)}finally{$('confirm-button').disabled=false;$('cancel-delete').disabled=false}});
-function updateRole(){ $('owner-badge').classList.toggle('hidden',!owner);$('selection').classList.toggle('hidden',!owner);$('login').classList.toggle('hidden',owner);$('logout').classList.toggle('hidden',!owner);$('copied-label').textContent=owner?'已领取':'我的领取';$('claim-filter').textContent=owner?'已领取':'我的领取';$('footer').textContent=owner?'全选全部包含当前筛选结果中的所有页面。':'查看详情不领取；首次复制即领取。未领取过的标题优先，同标题每次显示一篇。'; }
+function updateRole(){ $('owner-badge').classList.toggle('hidden',!owner);$('selection').classList.toggle('hidden',!owner);$('login').classList.toggle('hidden',owner);$('logout').classList.toggle('hidden',!owner);$('copied-label').textContent=owner?'已领取':'我的领取';$('claim-filter').textContent=owner?'已领取':'我的领取';$('footer').textContent=owner?'全选全部包含当前筛选结果中的所有页面。':'查看详情不领取；首次复制即领取。标题按40个爆款、10个新标题循环补充；每次最多50个，不足不混补。'; }
 $('login').addEventListener('click',()=>{$('login-error').textContent='';$('login-dialog').showModal()});
 $('cancel-login').addEventListener('click',()=>{$('login-dialog').close();$('login-password').value=''});
 $('login-form').addEventListener('submit',async e=>{
