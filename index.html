@@ -93,10 +93,11 @@ function rememberTitleClaim(ctx,title,claimedAt){
  if(when<=titleClaimTime(ctx,key))return;
  historyMemory.set(k,when);try{localStorage.setItem(k,String(when))}catch{}
 }
-// Persist a 50-slot continuous 40 hot / 10 new stream. Empty slots
+// Persist a 50-slot continuous 35 hot / 15 new stream. Empty slots
 // retain their category, so shortages cannot distort the stream.
-const QUEUE_KEY='article-title-queue-v6:'+CONFIG.url+':';
-const WINDOW_SIZE=50;
+const QUEUE_KEY='article-title-queue-v7:'+CONFIG.url+':';
+const PREVIOUS_QUEUE_KEY='article-title-queue-v6:'+CONFIG.url+':';
+const WINDOW_SIZE=50,HOT_SLOTS=35;
 let visitQueue=null,visitIdentity=null;
 function resetVisitOrder(){visitQueue=null;visitIdentity=null}
 function queueKey(ctx){return QUEUE_KEY+encodeURIComponent(ctx.key)}
@@ -104,14 +105,29 @@ function articleKind(a){return a.title_kind==='new'?'new':'hot'}
 function completed(a){return a?.mine&&a.title_copied&&a.body_copied}
 function unfinished(a){return a?.mine&&a.claimed&&!completed(a)}
 function emptyQueue(){return {cursor:0,slots:[]}}
+// A v6 window is already allocated to this reader, including its empty
+// category slots. Preserve it as a transition window (no title reorder,
+// no substituting a different category to make up a shortage). Starting
+// with the NEXT appended slot use the v7 stream from its first hot slot.
+// Never write or remove the v6 key; a rollback can still read its state.
+// The device ID, title history, last variants, and copy journal are unchanged.
+function decodeQueue(raw){
+ try{
+  const q=JSON.parse(raw||'null');
+  if(!q||!Number.isInteger(q.cursor)||q.cursor<0||q.cursor>=WINDOW_SIZE||!Array.isArray(q.slots)||q.slots.length>WINDOW_SIZE)return null;
+  return {cursor:q.cursor,slots:q.slots.filter(s=>s&&['hot','new'].includes(s.kind)).map(s=>({kind:s.kind,key:typeof s.key==='string'?s.key:null,id:typeof s.id==='string'?s.id:null,done:s.done===true}))};
+ }catch{return null}
+}
 function readQueue(ctx){
  try{
-  const q=JSON.parse(localStorage.getItem(queueKey(ctx))||'null');
-  if(!q||!Number.isInteger(q.cursor)||q.cursor<0||q.cursor>=50||!Array.isArray(q.slots)||q.slots.length>50)return emptyQueue();
-  return {cursor:q.cursor,slots:q.slots.filter(s=>s&&['hot','new'].includes(s.kind)).map(s=>({kind:s.kind,key:typeof s.key==='string'?s.key:null,id:typeof s.id==='string'?s.id:null,done:s.done===true}))};
- }catch{return emptyQueue()}
+  const existing=decodeQueue(localStorage.getItem(queueKey(ctx)));
+  if(existing)return existing;
+  const legacy=decodeQueue(localStorage.getItem(PREVIOUS_QUEUE_KEY+encodeURIComponent(ctx.key)));
+  if(legacy){legacy.cursor=0;return legacy}
+ }catch{}
+ return emptyQueue();
 }
-function appendSlot(q){q.slots.push({kind:q.cursor<40?'hot':'new',key:null,id:null});q.cursor=(q.cursor+1)%50}
+function appendSlot(q){q.slots.push({kind:q.cursor<HOT_SLOTS?'hot':'new',key:null,id:null});q.cursor=(q.cursor+1)%WINDOW_SIZE}
 function recordQueueCompletion(ctx,a){
  if(ctx?.admin||!visitQueue||visitIdentity!==ctx.key||!completed(a))return;
  const slot=visitQueue.slots.find(s=>s.id===a.id);
@@ -485,7 +501,7 @@ function changeFilter(){page=1;selected.clear();render()}
 $('prev').addEventListener('click',()=>{page--;render();window.scrollTo(0,0)});$('next').addEventListener('click',()=>{page++;render();window.scrollTo(0,0)});
 document.querySelectorAll('.filter').forEach(b=>b.addEventListener('click',()=>{filter=b.dataset.filter;document.querySelectorAll('.filter').forEach(x=>{x.classList.toggle('active',x===b);x.setAttribute('aria-pressed',x===b?'true':'false')});changeFilter()}));
 $('select-page').addEventListener('click',()=>{currentRows().forEach(a=>selected.add(a.id));render()});$('select-all').addEventListener('click',()=>{filtered().forEach(a=>selected.add(a.id));render()});$('clear-select').addEventListener('click',()=>{selected.clear();render()});$('delete-selected').addEventListener('click',()=>{if(!owner||!selected.size)return;deleteIds=[...selected];$('delete-message').textContent='确定删除已选中的 '+deleteIds.length+' 篇文章？文章将从网站云端数据库移除，无法在文章库恢复。';$('confirm-delete').showModal()});$('cancel-delete').addEventListener('click',()=>$('confirm-delete').close());$('confirm-button').addEventListener('click',async()=>{$('confirm-button').disabled=true;$('cancel-delete').disabled=true;try{const r=await api('/api/articles/delete','POST',{ids:deleteIds});for(const id of deleteIds)selected.delete(id);$('confirm-delete').close();toast('已从云端删除 '+r.deleted+' 篇');await load()}catch(e){toast(e.message)}finally{$('confirm-button').disabled=false;$('cancel-delete').disabled=false}});
-function updateRole(){ $('owner-badge').classList.toggle('hidden',!owner);$('selection').classList.toggle('hidden',!owner);$('login').classList.toggle('hidden',owner);$('logout').classList.toggle('hidden',!owner);$('copied-label').textContent=owner?'已领取':'我的领取';$('claim-filter').textContent=owner?'已领取':'我的领取';$('footer').textContent=owner?'全选全部包含当前筛选结果中的所有页面。':'查看详情不领取；首次复制即领取。标题按40个爆款、10个新标题循环补充；每次最多50个，不足不混补。'; }
+function updateRole(){ $('owner-badge').classList.toggle('hidden',!owner);$('selection').classList.toggle('hidden',!owner);$('login').classList.toggle('hidden',owner);$('logout').classList.toggle('hidden',!owner);$('copied-label').textContent=owner?'已领取':'我的领取';$('claim-filter').textContent=owner?'已领取':'我的领取';$('footer').textContent=owner?'全选全部包含当前筛选结果中的所有页面。':'查看详情不领取；首次复制即领取。标题按35个爆款、15个新标题循环补充；每次最多50个，不足不混补。'; }
 $('login').addEventListener('click',()=>{$('login-error').textContent='';$('login-dialog').showModal()});
 $('cancel-login').addEventListener('click',()=>{$('login-dialog').close();$('login-password').value=''});
 $('login-form').addEventListener('submit',async e=>{
