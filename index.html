@@ -40,8 +40,12 @@ async function request(path,{method='GET',value,token,headers={},signal}={}){
  const h={apikey:CONFIG.key,...headers};
  if(token)h.Authorization='Bearer '+token;
  if(value!==undefined)h['Content-Type']='application/json';
- let res;try{res=await fetch(CONFIG.url+path,{method,headers:h,body:value===undefined?undefined:JSON.stringify(value),cache:'no-store',signal})}catch{throw new Error('云数据库连接失败，请检查网络或稍后重试。')}
- const out=await res.json().catch(()=>null);
+ let res,out,timeout;
+ // Bound stalled connections, including fetches suspended on a phone.
+ if(!signal){try{if(typeof AbortSignal!=='undefined'&&AbortSignal.timeout)signal=AbortSignal.timeout(15000);else if(typeof AbortController!=='undefined'){const c=new AbortController();signal=c.signal;timeout=setTimeout(()=>c.abort(),15000)}}catch{}}
+ try{res=await fetch(CONFIG.url+path,{method,headers:h,body:value===undefined?undefined:JSON.stringify(value),cache:'no-store',signal});out=await res.json().catch(e=>{if(signal?.aborted)throw e;return null})}
+ catch(e){const err=new Error('云数据库连接失败，网络恢复后将自动重试。');err.transient=true;throw err}
+ finally{if(timeout)clearTimeout(timeout)}
  if(!res.ok){let e=new Error(res.status===401?'登录已失效，请重新登录':res.status===403?'没有此操作权限':res.status>=500?'云数据库暂时不可用，请稍后重试':out?.msg||out?.message||'操作失败，请稍后重试');e.status=res.status;throw e}
  return out;
 }
@@ -59,6 +63,7 @@ async function token(){
    const next={...r,user:r.user||expected.user,expires_at:r.expires_at||Date.now()/1000+r.expires_in};
    storeSession(next);return next.access_token;
   }catch(e){
+   if(!e.status||e.status>=500||e.status===429)throw e;
    if(session===expected){storeSession(null);beginIdentityChange();owner=false;finishIdentityChange();void load()}
    throw Error('登录已失效，请重新登录');
   }finally{if(refreshInFlight===flight)refreshInFlight=null}
@@ -224,21 +229,85 @@ async function scopedRpc(ctx,name,value,signal){
  if(ctx.admin&&!access)throw Error('登录已失效，请重新登录');
  return request('/rest/v1/rpc/'+name,{method:'POST',value,token:access,signal});
 }
+function historyPayload(ctx){
+ const prefix=HISTORY_KEY+encodeURIComponent(ctx.key)+':',out=Object.create(null);
+ const put=(key,v)=>{if(!key?.startsWith(prefix))return;try{const k=decodeURIComponent(key.slice(prefix.length)),n=Number(v);if(Number.isFinite(n)&&n>0)out[k]=Math.max(out[k]||0,n)}catch{}};
+ try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k?.startsWith(prefix))put(k,localStorage.getItem(k))}}catch{}
+ for(const [k,v] of historyMemory)put(k,v);
+ return out;
+}
 async function listRows(ctx=identityContext()){
- const rows=[];for(let offset=0;;offset+=100){
-  const batch=await scopedRpc(ctx,'article_list_v6',{p_device:ctx.device,p_limit:100,p_offset:offset});
+ // Admin membership and full filtering/select-all remain unchanged; the
+ // metadata RPC uses larger batches. No bodies are included.
+ const rows=[];for(let offset=0;;offset+=500){
+  const batch=await scopedRpc(ctx,'article_admin_list_v8',{p_device:ctx.device,p_limit:500,p_offset:offset});
   if(!Array.isArray(batch))throw new Error('数据库返回异常');
-  rows.push(...batch);if(batch.length<100)return rows
+  rows.push(...batch);if(batch.length<500)return rows;
  }
+}
+async function listWindow(ctx){
+ const first=visitQueue===null||visitIdentity!==ctx.key;
+ const q=first?readQueue(ctx):visitQueue;
+ const snapshot={cursor:q.cursor,slots:q.slots.map(s=>({...s,done:s.done||(first&&s.id&&['title','body'].every(f=>!!readMarker(ctx,s.id,f)))===true}))};
+ const result=await scopedRpc(ctx,'article_window_v8',{p_device:ctx.device,p_queue:snapshot,p_first:first,p_history:historyPayload(ctx),p_last:titleLast});
+ const queue=decodeQueue(JSON.stringify(result?.queue));
+ const rows=result?.rows;
+ if(!queue||queue.slots.length!==WINDOW_SIZE||!Array.isArray(rows)||rows.length>WINDOW_SIZE)throw Error('数据库返回异常');
+ const ids=new Set(rows.map(a=>a.id)),keyset=new Set(rows.map(a=>titleKey(a.title)));
+ if(ids.size!==rows.length||keyset.size!==rows.length||rows.some(a=>a.claimed&&!a.mine)||queue.slots.filter(s=>s.id).length!==rows.length||queue.slots.some(s=>s.id&&!ids.has(s.id)))throw Error('文章列表返回异常');
+ return {queue,rows};
+}
+function applyWindow(result,ctx){
+ const rows=mergeLocal(result.rows,ctx),byId=new Map(rows.map(a=>[a.id,a]));
+ visitQueue=result.queue;visitIdentity=ctx.key;
+ for(const s of visitQueue.slots){
+  const a=byId.get(s.id);if(!a)continue;
+  // Use the exact browser normalization and monotonic local copy state.
+  const k=titleKey(a.title);s.key=k;s.done=!!completed(a);titlePins[k]=a.id;titleLast[k]=a.id;
+  if(a.mine&&a.claimed)rememberTitleClaim(ctx,a.title,a.claimed_at);
+ }
+ try{localStorage.setItem(queueKey(ctx),JSON.stringify(visitQueue));sessionStorage.setItem(VISIT_KEY,JSON.stringify(titlePins));localStorage.setItem(LAST_KEY,JSON.stringify(titleLast))}catch{}
+ return visitQueue.slots.map(s=>byId.get(s.id)).filter(Boolean);
 }
 async function api(path,method='GET',value){
  if(path==='/api/session'){if(!session)return {owner:false};try{return {owner:(await rpc('article_is_admin'))===true}}catch(e){if(!session||e.status===401){storeSession(null);return {owner:false}}throw e}}
- if(path==='/api/articles')return {articles:await listRows()};
+ if(path==='/api/articles'){const ctx=identityContext();return {articles:ctx.admin?await listRows(ctx):(await listWindow(ctx)).rows}};
  if(path==='/api/articles/delete'&&method==='POST'){const ctx=identityContext();let deleted=0;for(let i=0;i<value.ids.length;i+=5000)deleted+=await scopedRpc(ctx,'article_delete_many',{p_ids:value.ids.slice(i,i+5000)});return {deleted}}
  throw new Error('操作不存在');
 }
-function preview(id,ctx=identityContext()){return scopedRpc(ctx,'article_preview_v3',{p_device:ctx.device,p_id:id})}
-function claim(id,field,ctx){return scopedRpc(ctx,'article_claim_copy_v2',{p_device:ctx.device,p_id:id,p_field:field})}
+const bodyCache=new Map();let prefetchTimer=null,prefetchFlight=null;
+function bodyCacheKey(ctx,id){return ctx.key+'\n'+id}
+function cachedBody(ctx,a){const key=bodyCacheKey(ctx,a.id),r=bodyCache.get(key);if(!r||r.updated_at!==a.updated_at)return null;bodyCache.delete(key);bodyCache.set(key,r);return r.body;}
+function saveBody(ctx,a,body){if(!isCurrent(ctx)||typeof body!=='string')return;const current=articles.find(x=>x.id===a.id);if(!current||current.updated_at!==a.updated_at)return;const key=bodyCacheKey(ctx,a.id);bodyCache.delete(key);bodyCache.set(key,{body,updated_at:a.updated_at});while(bodyCache.size>50)bodyCache.delete(bodyCache.keys().next().value);}
+function pruneBodyCache(ctx){const keys=new Set(articles.map(a=>bodyCacheKey(ctx,a.id)));for(const k of bodyCache.keys())if(!keys.has(k))bodyCache.delete(k);}
+async function preview(id,ctx=identityContext()){
+ const a=articles.find(x=>x.id===id);if(!a)return [];
+ const body=cachedBody(ctx,a);if(body!==null)return [{id,title:a.title,body}];
+ const snapshot={id:a.id,updated_at:a.updated_at};
+ const rows=await scopedRpc(ctx,'article_preview_many_v8',{p_device:ctx.device,p_ids:[id]});
+ if(Array.isArray(rows)&&rows[0]?.id===id&&typeof rows[0].body==='string'&&rows[0].updated_at===snapshot.updated_at)saveBody(ctx,snapshot,rows[0].body);
+ return rows;
+}
+function schedulePrefetch(){
+ if(prefetchTimer||prefetchFlight||document.hidden||navigator.onLine===false||busy.size)return;
+ const ctx=identityContext();if(!ctx||ctx.admin)return;
+ const needed=currentRows().filter(a=>cachedBody(ctx,a)===null);if(!needed.length)return;
+ prefetchTimer=setTimeout(()=>{prefetchTimer=null;void prefetchPage()},150);
+}
+async function prefetchPage(){
+ if(prefetchFlight||document.hidden||navigator.onLine===false||busy.size)return;
+ const ctx=identityContext();if(!ctx||ctx.admin)return;
+ const byId=new Map(currentRows().filter(a=>cachedBody(ctx,a)===null).map(a=>[a.id,{id:a.id,updated_at:a.updated_at}]));if(!byId.size)return;
+ const flight={ctx};prefetchFlight=flight;const startPage=page,startFilter=filter;
+ try{const rows=await scopedRpc(ctx,'article_preview_many_v8',{p_device:ctx.device,p_ids:[...byId.keys()]});if(!isCurrent(ctx))return;
+  if(Array.isArray(rows))for(const r of rows){const a=byId.get(r.id);if(a&&typeof r.body==='string'&&r.updated_at===a.updated_at)saveBody(ctx,a,r.body)}
+ }catch{}finally{if(prefetchFlight===flight)prefetchFlight=null;if(isCurrent(ctx)&&(page!==startPage||filter!==startFilter))schedulePrefetch()}
+}
+function bodyForOwned(a,ctx){
+ const body=cachedBody(ctx,a);if(body!==null)return Promise.resolve(body);
+ return preview(a.id,ctx).then(rows=>{const r=Array.isArray(rows)?rows[0]:null;if(!r||r.id!==a.id||typeof r.body!=='string'){const e=Error('文章已删除或不可读取');e.status=404;throw e}return r.body});
+}
+function claim(id,field,ctx){return scopedRpc(ctx,'article_claim_v8',{p_device:ctx.device,p_id:id,p_field:field})}
 function completeCopy(id,field,ctx,signal){return scopedRpc(ctx,'article_complete_copy_v2',{p_device:ctx.device,p_id:id,p_field:field},signal)}
 // Per-field local journal. It contains only article IDs and copy-confirmation
 // metadata; content and auth tokens are never saved. LocalStorage keys isolate
@@ -377,7 +446,7 @@ async function drainCopySync(ctx){
 }
 function wakeCopySync(){try{const ctx=identityContext();if(ctx)scheduleCopySync(ctx)}catch{}}
 function beginIdentityChange(){
- identityReady=false;identityEpoch++;loadVersion++;busy.clear();articles=[];selected.clear();resetVisitOrder();
+ identityReady=false;identityEpoch++;loadVersion++;busy.clear();articles=[];selected.clear();resetVisitOrder();clearTimeout(listRetryTimer);listRetryTimer=null;clearTimeout(prefetchTimer);prefetchTimer=null;bodyCache.clear();
  for(const x of syncTimers.values())clearTimeout(x.timer);
  syncTimers.clear();clearTimeout(copyStorageTimer);copyStorageTimer=null;
  if($('preview-dialog').open)$('preview-dialog').close();
@@ -401,7 +470,7 @@ function render(){const rows=filtered(),pages=Math.max(1,Math.ceil(rows.length/P
 $('total').textContent=articles.length;$('copied').textContent=articles.filter(a=>a.claimed).length;$('pending').textContent=articles.filter(a=>!a.claimed).length;$('page-info').textContent='第 '+page+' / '+pages+' 页';$('prev').disabled=page===1;$('next').disabled=page===pages;$('notice').classList.remove('error');$('notice').textContent=rows.length?'共 '+rows.length+' 篇 · 本页 '+shown.length+' 篇':'没有符合条件的文章';selectionState();
 const list=$('list');list.replaceChildren();if(!shown.length){list.append(el('div','empty',articles.length?'没有符合条件的文章':'暂无文章，成稿上传后将在这里显示'));return}
 for(const a of shown){const st=state(a),card=el('article','card '+st+(selected.has(a.id)?' selected':'')),head=el('div','card-head');if(owner){const c=el('input','check');c.type='checkbox';c.checked=selected.has(a.id);c.setAttribute('aria-label','选择 '+a.title);c.addEventListener('change',()=>{if(c.checked)selected.add(a.id);else selected.delete(a.id);render()});head.append(c)}head.append(el('span','state '+st,statusText(a)),el('span','',date(a.created_at)));if(a.claimed){head.append(el('span','claim-label',owner?'已领取 · '+date(a.claimed_at):'我的领取'))}card.append(head,el('h2','',a.title));
-const actions=el('div','actions');actions.append(button('查看详情',()=>openPreview(a.id),''));if(owner&&a.claimed&&!a.mine){actions.append(el('span','muted','已由其他用户领取，禁止重复复制'))}else{const bt=button(a.title_copied?'✓ 标题已复制':'复制标题',()=>copyArticle(a.id,'title'),a.title_copied?'copy-done':'');const bb=button(a.body_copied?'✓ 正文已复制':'复制正文',()=>copyArticle(a.id,'body'),a.body_copied?'copy-done':'primary');bt.disabled=bb.disabled=busy.has(a.id);actions.append(bt,bb)}card.append(actions);list.append(card)}}
+const actions=el('div','actions');actions.append(button('查看详情',()=>openPreview(a.id),''));if(owner&&a.claimed&&!a.mine){actions.append(el('span','muted','已由其他用户领取，禁止重复复制'))}else{const bt=button(a.title_copied?'✓ 标题已复制':'复制标题',()=>copyArticle(a.id,'title'),a.title_copied?'copy-done':'');const bb=button(a.body_copied?'✓ 正文已复制':'复制正文',()=>copyArticle(a.id,'body'),a.body_copied?'copy-done':'primary');bt.disabled=bb.disabled=busy.has(a.id);actions.append(bt,bb)}card.append(actions);list.append(card)}schedulePrefetch()}
 function refreshPreviewActions(){
  const dialog=$('preview-dialog');if(!dialog.open||!previewId)return;
  const a=articles.find(x=>x.id===previewId),actions=$('preview-actions');actions.replaceChildren();
@@ -430,15 +499,34 @@ $('preview-close').addEventListener('click',()=>$('preview-dialog').close());
 $('preview-dialog').addEventListener('close',()=>{previewId=null;previewVersion++;$('preview-body').textContent='';$('preview-actions').replaceChildren()});
 $('preview-body').addEventListener('contextmenu',e=>e.preventDefault());
 $('preview-body').addEventListener('copy',e=>e.preventDefault());
+// Single flight across focus, foreground, timers and copy synchronization.
+// Never discard an in-flight list simply because another refresh was asked.
+let listFlight=null,listRetryTimer=null,listFailures=0;
+function scheduleListRetry(ctx){
+ if(!isCurrent(ctx)||listRetryTimer||document.hidden||navigator.onLine===false)return;
+ const delay=Math.min(30000,1000*2**Math.min(listFailures,5));
+ listRetryTimer=setTimeout(()=>{listRetryTimer=null;if(isCurrent(ctx))void load()},delay);
+}
 async function load(){
  let ctx;try{ctx=identityContext()}catch(e){error(e.message);return}
  if(!ctx)return;
- const v=++loadVersion;
- try{
-  const rows=await listRows(ctx);
-  if(v!==loadVersion||!isCurrent(ctx))return;
-  articles=visibleVersions(mergeLocal(rows,ctx),ctx);render();refreshPreviewActions();scheduleCopySync(ctx);
- }catch(e){if(v===loadVersion&&isCurrent(ctx))error(e.message)}
+ if(listFlight){
+  // A role change must not start a second request before the former one
+  // settles; it gets its own refresh once the old response is unusable.
+  if(listFlight.ctx.key===ctx.key&&listFlight.ctx.epoch===ctx.epoch)return listFlight.promise;
+  await listFlight.promise;if(isCurrent(ctx))return load();return;
+ }
+ clearTimeout(listRetryTimer);listRetryTimer=null;
+ if(navigator.onLine===false){error(articles.length?'当前离线 · 保留上次列表，网络恢复后自动更新':'当前离线 · 网络恢复后将自动加载');return}
+ const v=++loadVersion,flight={ctx,promise:null};listFlight=flight;
+ flight.promise=(async()=>{
+  try{
+   const result=ctx.admin?await listRows(ctx):await listWindow(ctx);
+   if(v!==loadVersion||!isCurrent(ctx))return;
+   articles=ctx.admin?mergeLocal(result,ctx):applyWindow(result,ctx);listFailures=0;pruneBodyCache(ctx);render();refreshPreviewActions();scheduleCopySync(ctx);
+  }catch(e){if(v===loadVersion&&isCurrent(ctx)){listFailures++;error(articles.length?'暂时连接不上 · 已保留列表，正在重试':(e.message||'加载失败，正在重试'));scheduleListRetry(ctx)}}
+  finally{if(listFlight===flight)listFlight=null;if(v!==loadVersion&&isCurrent(ctx)&&!document.hidden&&!busy.size)void load()}
+ })();return flight.promise;
 }
 async function clipboard(text,ctx){
  assertCurrent(ctx);
@@ -462,11 +550,17 @@ async function copyArticle(id,field){
   // Start atomic claim inside the click handler. Safari requires the
   // ClipboardItem to be initiated within the original click gesture:
   // its promised text is only fulfilled AFTER the ownership RPC succeeds.
-  const textPromise=claim(id,field,ctx).then(t=>{
-   if(typeof t!=='string')throw Error('文章内容异常');
-   claimed=true;markLocal(ctx,id);assertCurrent(ctx);
-   return t;
-  });
+  const owned=a.mine&&a.claimed;
+  // Copy cached data only after a prior cloud-confirmed claim under this
+  // exact identity. First claim remains atomic and gates the clipboard.
+  claimed=owned;
+  const textPromise=(owned?(field==='title'?Promise.resolve(a.title):bodyForOwned(a,ctx)):claim(id,field,ctx).then(r=>{
+   if(!r||typeof r.title!=='string'||typeof r.body!=='string'||typeof r.updated_at!=='string')throw Error('文章内容异常');
+   claimed=true;assertCurrent(ctx);const row=articles.find(x=>x.id===id);
+   if(!row)throw Error('文章已经不在当前列表，请重新选择');
+   row.title=r.title;row.updated_at=r.updated_at;markLocal(ctx,id);
+   saveBody(ctx,{id,updated_at:r.updated_at},r.body);return r[field];
+  })).then(t=>{assertCurrent(ctx);if(typeof t!=='string')throw Error('文章内容异常');return t});
   void textPromise.catch(()=>{});
   if(navigator.clipboard&&typeof ClipboardItem==='function'&&navigator.clipboard.write){
    const blobPromise=textPromise.then(t=>new Blob([t],{type:'text/plain'}));void blobPromise.catch(()=>{});
@@ -518,8 +612,9 @@ $('logout').addEventListener('click',async()=>{
  if(t)request('/auth/v1/logout',{method:'POST',token:t}).catch(()=>{});
  await load();
 });
-window.addEventListener('focus',()=>{wakeCopySync();if(!busy.size)void load()});
-window.addEventListener('online',()=>{wakeCopySync();if(!busy.size)void load()});
+window.addEventListener('focus',()=>{wakeCopySync();if(!busy.size)void load();schedulePrefetch()});
+window.addEventListener('online',()=>{wakeCopySync();if(!identityReady)void initialize();else if(!busy.size)void load();schedulePrefetch()});
+window.addEventListener('offline',()=>{error(articles.length?'当前离线 · 已保留列表':'当前离线 · 等待网络恢复')});
 window.addEventListener('storage',e=>{
  try{
   const ctx=identityContext();if(!ctx||!e.key?.startsWith(markerPrefix(ctx)))return;
@@ -529,10 +624,17 @@ window.addEventListener('storage',e=>{
   },200);
  }catch{}
 });
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){wakeCopySync();if(!busy.size)void load()}});
-setInterval(()=>{if(!document.hidden){wakeCopySync();if(!busy.size)void load()}},12000);
-(async()=>{
- try{owner=(await api('/api/session')).owner;if(!owner)storeSession(null);finishIdentityChange();await load()}
- catch(e){storeSession(null);owner=false;finishIdentityChange();await load();toast('登录已退出，请重新登录')}
-})();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){wakeCopySync();if(!identityReady)void initialize();else if(!busy.size)void load();schedulePrefetch()}});
+setInterval(()=>{if(!document.hidden){wakeCopySync();if(!identityReady)void initialize();else if(!busy.size)void load()}},30000);
+let initFlight=null,initRetry=null;
+async function initialize(){
+ if(identityReady||initFlight)return initFlight;
+ clearTimeout(initRetry);initRetry=null;
+ const op=(async()=>{
+  try{owner=(await api('/api/session')).owner;if(!owner)storeSession(null);finishIdentityChange();await load()}
+  catch(e){if(session&&(!e.status||e.status>=500||e.status===429)){error('正在恢复登录连接，请稍候…');if(navigator.onLine!==false)initRetry=setTimeout(()=>void initialize(),5000)}
+   else{storeSession(null);owner=false;finishIdentityChange();await load();toast('登录已退出，请重新登录')}}
+ })();initFlight=op;try{await op}finally{if(initFlight===op)initFlight=null}
+}
+void initialize();
 </script></body></html>
