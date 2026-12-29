@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow,noarchive"><meta name="theme-color" content="#f5f7fb"><title>我的文章库</title>
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow,noarchive"><meta name="theme-color" content="#f5f7fb"><link rel="preconnect" href="https://vpmvxqffdythiqwbqlvs.supabase.co" crossorigin><title>我的文章库</title>
 <style>
 :root{font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;color:#162335;background:#f5f7fb;line-height:1.55;font-size:16px;--blue:#2359ce;--border:#dce3ee;--muted:#58677b}*{box-sizing:border-box}body{margin:0}button,input,select{font:inherit}button{cursor:pointer;border:1px solid var(--border);border-radius:9px;padding:10px 13px;background:white;color:#24364f;font-weight:600;touch-action:manipulation}button:disabled{opacity:.45;cursor:not-allowed}button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #a1baff;outline-offset:2px}button.primary{background:#2359ce;color:white;border-color:#2359ce}button.danger{color:#fff;background:#b83b3b;border-color:#b83b3b}button.copy-done{background:#e2f5e9;border-color:#abd9b9;color:#146c3b}main{max-width:920px;margin:auto;padding:24px 18px 90px}header{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:18px}h1{font-size:26px;margin:0}p{margin:0}.muted{color:var(--muted);font-size:14px}.badge{background:#e9f0ff;color:#174db7;padding:6px 10px;border-radius:6px;font-weight:650;font-size:13px;white-space:nowrap;text-decoration:none}.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:15px 0}.metric{border:1px solid var(--border);background:white;border-radius:11px;padding:10px 13px}.metric strong{display:block;color:#233d80;font-size:24px;line-height:1.3}.metric span{font-size:13px;color:var(--muted)}.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:14px 0 10px}.search{flex:1;min-width:180px}.search,select{border:1px solid var(--border);border-radius:9px;color:#182435;background:white;padding:10px 12px}.filters{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0 13px}.filter{font-size:14px;padding:8px 12px}.filter.active{background:#e5eeff;border-color:#aac1f4;color:#174db7}.selection{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border:1px solid var(--border);padding:10px;background:white;border-radius:10px;margin:10px 0}.selection span{font-size:14px;flex:1;min-width:75px}.selection button{font-size:14px;padding:8px 11px}.notice{min-height:25px;font-size:14px;color:var(--muted)}.error{color:#a52f2c}.card{padding:13px 14px 14px;background:white;border:1px solid var(--border);border-left:4px solid #c9d1de;border-radius:10px;margin:9px 0;box-shadow:0 1px 4px #26304508}.card.partial{border-left-color:#e69730;background:#fffdf8}.card.done{border-left-color:#31a66a;background:#f7fcf8}.card.selected{outline:2px solid #7197e9;background:#eef4ff}.card-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:13px}.state{background:#edf0f4;color:#58677b;padding:3px 8px;border-radius:5px;font-weight:700;font-size:13px}.state.partial{color:#914d05;background:#ffe9c2}.state.done{color:#126637;background:#daf3e3}.card h2{font-size:18px;line-height:1.5;margin:9px 0 12px;overflow-wrap:anywhere}.check{height:22px;width:22px;margin:0 4px 0 0;accent-color:#2359ce;cursor:pointer}.actions{display:flex;gap:9px}.actions button{flex:1;min-width:0;font-size:15px;padding:10px 6px}.pagination{display:flex;align-items:center;justify-content:center;gap:12px;margin:20px 0;font-size:15px}.empty{text-align:center;color:var(--muted);padding:32px 12px;background:white;border:1px dashed var(--border);border-radius:10px}.hidden{display:none!important}.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);padding:10px 16px;background:#182942;color:white;border-radius:10px;max-width:90%;font-size:15px;z-index:5;box-shadow:0 6px 25px #0003}.toast:empty{display:none}footer{color:var(--muted);font-size:13px;text-align:center;margin-top:18px}dialog{border:none;border-radius:13px;width:min(420px,calc(100% - 30px));padding:21px;color:#192539;box-shadow:0 12px 45px #10244055}dialog::backdrop{background:#18263c88}dialog h2{font-size:20px;margin:0 0 10px}dialog p{margin:0 0 18px}.dialog-buttons{display:flex;gap:10px}.dialog-buttons button{flex:1}@media(max-width:520px){main{padding:16px 12px 75px}h1{font-size:23px}.metric{padding:9px}.metric strong{font-size:21px}.card h2{font-size:17px}.search{min-width:100%;width:100%}.toolbar select{flex:1}.selection span{flex-basis:100%}.selection button{flex:1;padding:8px 5px}.pagination{gap:8px}}
 dialog label{display:block;margin-bottom:12px;font-size:14px}dialog input{display:block;width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;margin-top:4px}#login-error:empty{display:none}.claim-label{font-size:12px;color:var(--muted)}.card.new:has(.claim-label){border-left-color:#e69730}.actions .muted{padding:6px 0}
@@ -98,11 +98,11 @@ function rememberTitleClaim(ctx,title,claimedAt){
  if(when<=titleClaimTime(ctx,key))return;
  historyMemory.set(k,when);try{localStorage.setItem(k,String(when))}catch{}
 }
-// Persist a 50-slot continuous 35 hot / 15 new stream. Empty slots
+// Persist a 50-slot continuous 40 hot / 10 new stream. Empty slots
 // retain their category, so shortages cannot distort the stream.
 const QUEUE_KEY='article-title-queue-v7:'+CONFIG.url+':';
 const PREVIOUS_QUEUE_KEY='article-title-queue-v6:'+CONFIG.url+':';
-const WINDOW_SIZE=50,HOT_SLOTS=35;
+const WINDOW_SIZE=50,HOT_SLOTS=40;
 let visitQueue=null,visitIdentity=null;
 function resetVisitOrder(){visitQueue=null;visitIdentity=null}
 function queueKey(ctx){return QUEUE_KEY+encodeURIComponent(ctx.key)}
@@ -249,7 +249,7 @@ async function listWindow(ctx){
  const first=visitQueue===null||visitIdentity!==ctx.key;
  const q=first?readQueue(ctx):visitQueue;
  const snapshot={cursor:q.cursor,slots:q.slots.map(s=>({...s,done:s.done||(first&&s.id&&['title','body'].every(f=>!!readMarker(ctx,s.id,f)))===true}))};
- const result=await scopedRpc(ctx,'article_window_v8',{p_device:ctx.device,p_queue:snapshot,p_first:first,p_history:historyPayload(ctx),p_last:titleLast});
+ const result=await scopedRpc(ctx,'article_window_v9',{p_device:ctx.device,p_queue:snapshot,p_first:first,p_history:historyPayload(ctx),p_last:titleLast});
  const queue=decodeQueue(JSON.stringify(result?.queue));
  const rows=result?.rows;
  if(!queue||queue.slots.length!==WINDOW_SIZE||!Array.isArray(rows)||rows.length>WINDOW_SIZE)throw Error('数据库返回异常');
@@ -275,39 +275,65 @@ async function api(path,method='GET',value){
  if(path==='/api/articles/delete'&&method==='POST'){const ctx=identityContext();let deleted=0;for(let i=0;i<value.ids.length;i+=5000)deleted+=await scopedRpc(ctx,'article_delete_many',{p_ids:value.ids.slice(i,i+5000)});return {deleted}}
  throw new Error('操作不存在');
 }
-const bodyCache=new Map();let prefetchTimer=null,prefetchFlight=null;
+const bodyCache=new Map();let prefetchTimer=null,prefetchFlight=null,windowReady=false;
+const READER_CACHE='article-reader-cache-v9:'+CONFIG.url+':';
+let lastActivity=Date.now(), lastWindowSync=0;
+function readerCacheKey(ctx){return READER_CACHE+encodeURIComponent(ctx.key)}
 function bodyCacheKey(ctx,id){return ctx.key+'\n'+id}
 function cachedBody(ctx,a){const key=bodyCacheKey(ctx,a.id),r=bodyCache.get(key);if(!r||r.updated_at!==a.updated_at)return null;bodyCache.delete(key);bodyCache.set(key,r);return r.body;}
 function saveBody(ctx,a,body){if(!isCurrent(ctx)||typeof body!=='string')return;const current=articles.find(x=>x.id===a.id);if(!current||current.updated_at!==a.updated_at)return;const key=bodyCacheKey(ctx,a.id);bodyCache.delete(key);bodyCache.set(key,{body,updated_at:a.updated_at});while(bodyCache.size>50)bodyCache.delete(bodyCache.keys().next().value);}
-function pruneBodyCache(ctx){const keys=new Set(articles.map(a=>bodyCacheKey(ctx,a.id)));for(const k of bodyCache.keys())if(!keys.has(k))bodyCache.delete(k);}
+function pruneBodyCache(ctx){const keys=new Set(articles.filter(a=>cachedBody(ctx,a)!==null).map(a=>bodyCacheKey(ctx,a.id)));for(const k of bodyCache.keys())if(!keys.has(k))bodyCache.delete(k);}
+function persistReaderCache(ctx){
+ if(!isCurrent(ctx)||ctx.admin)return;
+ try{
+  const rows=articles.slice(0,WINDOW_SIZE).map(a=>({id:a.id,title:a.title,title_kind:a.title_kind,created_at:a.created_at,updated_at:a.updated_at,claimed:!!a.claimed,mine:!!a.mine,claimed_at:a.claimed_at,title_copied:!!a.title_copied,body_copied:!!a.body_copied}));
+  const bodies=Object.fromEntries(rows.map(a=>[a.id,bodyCache.get(bodyCacheKey(ctx,a.id))]).filter(([id,r])=>r&&typeof r.body==='string'));
+  localStorage.setItem(readerCacheKey(ctx),JSON.stringify({version:9,rows,bodies}));
+ }catch{} // Quota/private-mode failure leaves in-memory cache and normal network operation.
+}
+function restoreReaderCache(ctx){
+ if(!ctx||ctx.admin||articles.length)return;
+ try{
+  const d=JSON.parse(localStorage.getItem(readerCacheKey(ctx))||'null');
+  if(d?.version!==9||!Array.isArray(d.rows)||d.rows.length>WINDOW_SIZE)return;
+  const rows=d.rows.filter(a=>a&&typeof a.id==='string'&&typeof a.title==='string'&&typeof a.updated_at==='string'&&(!a.claimed||a.mine));
+  articles=mergeLocal(rows,ctx);
+  for(const a of articles){const r=d.bodies?.[a.id];if(r?.updated_at===a.updated_at&&typeof r.body==='string')saveBody(ctx,a,r.body)}
+  render();if(articles.length)error('已显示上次缓存 · 正在后台确认最新领取状态');
+ }catch{}
+}
 async function preview(id,ctx=identityContext()){
  const a=articles.find(x=>x.id===id);if(!a)return [];
  const body=cachedBody(ctx,a);if(body!==null)return [{id,title:a.title,body}];
  const snapshot={id:a.id,updated_at:a.updated_at};
- const rows=await scopedRpc(ctx,'article_preview_many_v8',{p_device:ctx.device,p_ids:[id]});
- if(Array.isArray(rows)&&rows[0]?.id===id&&typeof rows[0].body==='string'&&rows[0].updated_at===snapshot.updated_at)saveBody(ctx,snapshot,rows[0].body);
+ const rows=await scopedRpc(ctx,'article_preview_many_v9',{p_device:ctx.device,p_ids:[id]});
+ if(Array.isArray(rows)&&rows[0]?.id===id&&typeof rows[0].body==='string'&&rows[0].updated_at===snapshot.updated_at){saveBody(ctx,snapshot,rows[0].body);persistReaderCache(ctx)}
  return rows;
 }
-function schedulePrefetch(){
- if(prefetchTimer||prefetchFlight||document.hidden||navigator.onLine===false||busy.size)return;
- const ctx=identityContext();if(!ctx||ctx.admin)return;
- const needed=currentRows().filter(a=>cachedBody(ctx,a)===null);if(!needed.length)return;
- prefetchTimer=setTimeout(()=>{prefetchTimer=null;void prefetchPage()},150);
+function prefetchNeeded(ctx){
+ const visible=currentRows(),ids=new Set(visible.map(a=>a.id));
+ return [...visible,...articles.filter(a=>!ids.has(a.id))].filter(a=>cachedBody(ctx,a)===null);
+}
+function schedulePrefetch(delay=100){
+ if(!windowReady||prefetchTimer||prefetchFlight||document.hidden||navigator.onLine===false||busy.size)return;
+ const ctx=identityContext();if(!ctx||ctx.admin||!prefetchNeeded(ctx).length)return;
+ prefetchTimer=setTimeout(()=>{prefetchTimer=null;void prefetchPage()},delay);
 }
 async function prefetchPage(){
- if(prefetchFlight||document.hidden||navigator.onLine===false||busy.size)return;
+ if(!windowReady||prefetchFlight||document.hidden||navigator.onLine===false||busy.size)return;
  const ctx=identityContext();if(!ctx||ctx.admin)return;
- const byId=new Map(currentRows().filter(a=>cachedBody(ctx,a)===null).map(a=>[a.id,{id:a.id,updated_at:a.updated_at}]));if(!byId.size)return;
- const flight={ctx};prefetchFlight=flight;const startPage=page,startFilter=filter;
- try{const rows=await scopedRpc(ctx,'article_preview_many_v8',{p_device:ctx.device,p_ids:[...byId.keys()]});if(!isCurrent(ctx))return;
-  if(Array.isArray(rows))for(const r of rows){const a=byId.get(r.id);if(a&&typeof r.body==='string'&&r.updated_at===a.updated_at)saveBody(ctx,a,r.body)}
- }catch{}finally{if(prefetchFlight===flight)prefetchFlight=null;if(isCurrent(ctx)&&(page!==startPage||filter!==startFilter))schedulePrefetch()}
+ const byId=new Map(prefetchNeeded(ctx).slice(0,10).map(a=>[a.id,{id:a.id,updated_at:a.updated_at}]));if(!byId.size)return;
+ const flight={ctx};prefetchFlight=flight;let progress=false;
+ try{const rows=await scopedRpc(ctx,'article_preview_many_v9',{p_device:ctx.device,p_ids:[...byId.keys()]});if(!isCurrent(ctx))return;
+  if(Array.isArray(rows))for(const r of rows){const a=byId.get(r.id);if(a&&typeof r.body==='string'&&r.updated_at===a.updated_at){saveBody(ctx,a,r.body);progress=true}}
+  if(progress)persistReaderCache(ctx);
+ }catch{}finally{if(prefetchFlight===flight)prefetchFlight=null;if(isCurrent(ctx)&&progress)schedulePrefetch(150)}
 }
 function bodyForOwned(a,ctx){
  const body=cachedBody(ctx,a);if(body!==null)return Promise.resolve(body);
  return preview(a.id,ctx).then(rows=>{const r=Array.isArray(rows)?rows[0]:null;if(!r||r.id!==a.id||typeof r.body!=='string'){const e=Error('文章已删除或不可读取');e.status=404;throw e}return r.body});
 }
-function claim(id,field,ctx){return scopedRpc(ctx,'article_claim_v8',{p_device:ctx.device,p_id:id,p_field:field})}
+function claim(id,field,ctx,cachedAt){return scopedRpc(ctx,'article_claim_v9',{p_device:ctx.device,p_id:id,p_field:field,p_cached_at:cachedAt??null})}
 function completeCopy(id,field,ctx,signal){return scopedRpc(ctx,'article_complete_copy_v2',{p_device:ctx.device,p_id:id,p_field:field},signal)}
 // Per-field local journal. It contains only article IDs and copy-confirmation
 // metadata; content and auth tokens are never saved. LocalStorage keys isolate
@@ -446,13 +472,13 @@ async function drainCopySync(ctx){
 }
 function wakeCopySync(){try{const ctx=identityContext();if(ctx)scheduleCopySync(ctx)}catch{}}
 function beginIdentityChange(){
- identityReady=false;identityEpoch++;loadVersion++;busy.clear();articles=[];selected.clear();resetVisitOrder();clearTimeout(listRetryTimer);listRetryTimer=null;clearTimeout(prefetchTimer);prefetchTimer=null;bodyCache.clear();
+ identityReady=false;windowReady=false;identityEpoch++;loadVersion++;busy.clear();articles=[];selected.clear();resetVisitOrder();clearTimeout(listRetryTimer);listRetryTimer=null;clearTimeout(prefetchTimer);prefetchTimer=null;bodyCache.clear();
  for(const x of syncTimers.values())clearTimeout(x.timer);
  syncTimers.clear();clearTimeout(copyStorageTimer);copyStorageTimer=null;
  if($('preview-dialog').open)$('preview-dialog').close();
  render();refreshPreviewActions();
 }
-function finishIdentityChange(){identityReady=true;updateRole();wakeCopySync()}
+function finishIdentityChange(){identityReady=true;windowReady=false;lastActivity=Date.now();updateRole();restoreReaderCache(identityContext());wakeCopySync()}
 async function loginAccount(email,password){
  const r=await request('/auth/v1/token?grant_type=password',{method:'POST',value:{email,password}});
  storeSession({...r,expires_at:r.expires_at||Date.now()/1000+r.expires_in});
@@ -481,7 +507,7 @@ function refreshPreviewActions(){
  bt.disabled=bb.disabled=busy.has(a.id);
  actions.append(el('div','muted',a.claimed?'已领取，可以继续复制。':'查看不会领取；首次点击复制标题或正文才会领取。'),bt,bb);
 }
-async function openPreview(id){
+async function openPreview(id){lastActivity=Date.now();
  const a=articles.find(x=>x.id===id),ctx=identityContext();if(!a||!ctx)return;
  previewId=id;const v=++previewVersion;
  $('preview-title').textContent=a.title;
@@ -523,7 +549,7 @@ async function load(){
   try{
    const result=ctx.admin?await listRows(ctx):await listWindow(ctx);
    if(v!==loadVersion||!isCurrent(ctx))return;
-   articles=ctx.admin?mergeLocal(result,ctx):applyWindow(result,ctx);listFailures=0;pruneBodyCache(ctx);render();refreshPreviewActions();scheduleCopySync(ctx);
+   articles=ctx.admin?mergeLocal(result,ctx):applyWindow(result,ctx);windowReady=true;lastWindowSync=Date.now();listFailures=0;pruneBodyCache(ctx);persistReaderCache(ctx);render();refreshPreviewActions();scheduleCopySync(ctx);
   }catch(e){if(v===loadVersion&&isCurrent(ctx)){listFailures++;error(articles.length?'暂时连接不上 · 已保留列表，正在重试':(e.message||'加载失败，正在重试'));scheduleListRetry(ctx)}}
   finally{if(listFlight===flight)listFlight=null;if(v!==loadVersion&&isCurrent(ctx)&&!document.hidden&&!busy.size)void load()}
  })();return flight.promise;
@@ -550,16 +576,16 @@ async function copyArticle(id,field){
   // Start atomic claim inside the click handler. Safari requires the
   // ClipboardItem to be initiated within the original click gesture:
   // its promised text is only fulfilled AFTER the ownership RPC succeeds.
-  const owned=a.mine&&a.claimed;
+  lastActivity=Date.now();const owned=a.mine&&a.claimed;const cached=cachedBody(ctx,a);
   // Copy cached data only after a prior cloud-confirmed claim under this
   // exact identity. First claim remains atomic and gates the clipboard.
   claimed=owned;
-  const textPromise=(owned?(field==='title'?Promise.resolve(a.title):bodyForOwned(a,ctx)):claim(id,field,ctx).then(r=>{
-   if(!r||typeof r.title!=='string'||typeof r.body!=='string'||typeof r.updated_at!=='string')throw Error('文章内容异常');
+  const textPromise=(owned?(field==='title'?Promise.resolve(a.title):bodyForOwned(a,ctx)):claim(id,field,ctx,cached!==null?a.updated_at:null).then(r=>{
+   if(!r||typeof r.title!=='string'||typeof r.updated_at!=='string'||(r.cache_match!==true&&typeof r.body!=='string')||(r.cache_match===true&&cached===null))throw Error('文章内容异常');
    claimed=true;assertCurrent(ctx);const row=articles.find(x=>x.id===id);
    if(!row)throw Error('文章已经不在当前列表，请重新选择');
    row.title=r.title;row.updated_at=r.updated_at;markLocal(ctx,id);
-   saveBody(ctx,{id,updated_at:r.updated_at},r.body);return r[field];
+   const authoritative=r.cache_match===true?cached:r.body;saveBody(ctx,{id,updated_at:r.updated_at},authoritative);persistReaderCache(ctx);return field==='title'?r.title:authoritative;
   })).then(t=>{assertCurrent(ctx);if(typeof t!=='string')throw Error('文章内容异常');return t});
   void textPromise.catch(()=>{});
   if(navigator.clipboard&&typeof ClipboardItem==='function'&&navigator.clipboard.write){
@@ -574,14 +600,14 @@ async function copyArticle(id,field){
  }catch(e){
   if(isCurrent(ctx)){
    if(claimed)toast('文章已领取，复制失败，请再次点击复制');
-   else if(e.status===403||e.status===401||e.status===404||e.status===400)toast('文章已被其他用户领取或删除，请选择其他文章');
+   else if(e.status===403||e.status===401||e.status===404||e.status===400)toast('预留已失效或文章不可用，正在刷新列表，请重试');
    else toast(e.message||'复制失败，请重试');
   }
  }finally{
   // Clipboard success (not RPC completion) controls the immediate UI.
   // Persist first, then release the busy lock and display the success.
   // Never allow a late older operation to release a newer operation's lock.
-  if(copied){rememberCopy(ctx,id,field);markLocal(ctx,id,field)}
+  if(copied){rememberCopy(ctx,id,field);markLocal(ctx,id,field);persistReaderCache(ctx)}
   if(busy.get(id)===op)busy.delete(id);
   if(isCurrent(ctx)){
    if(copied)toast(field==='title'?'标题已复制':'正文已复制');
@@ -591,11 +617,11 @@ async function copyArticle(id,field){
   }
  }
 }
-function changeFilter(){page=1;selected.clear();render()}
-$('prev').addEventListener('click',()=>{page--;render();window.scrollTo(0,0)});$('next').addEventListener('click',()=>{page++;render();window.scrollTo(0,0)});
+function changeFilter(){lastActivity=Date.now();page=1;selected.clear();render()}
+$('prev').addEventListener('click',()=>{lastActivity=Date.now();page--;render();window.scrollTo(0,0)});$('next').addEventListener('click',()=>{lastActivity=Date.now();page++;render();window.scrollTo(0,0)});
 document.querySelectorAll('.filter').forEach(b=>b.addEventListener('click',()=>{filter=b.dataset.filter;document.querySelectorAll('.filter').forEach(x=>{x.classList.toggle('active',x===b);x.setAttribute('aria-pressed',x===b?'true':'false')});changeFilter()}));
 $('select-page').addEventListener('click',()=>{currentRows().forEach(a=>selected.add(a.id));render()});$('select-all').addEventListener('click',()=>{filtered().forEach(a=>selected.add(a.id));render()});$('clear-select').addEventListener('click',()=>{selected.clear();render()});$('delete-selected').addEventListener('click',()=>{if(!owner||!selected.size)return;deleteIds=[...selected];$('delete-message').textContent='确定删除已选中的 '+deleteIds.length+' 篇文章？文章将从网站云端数据库移除，无法在文章库恢复。';$('confirm-delete').showModal()});$('cancel-delete').addEventListener('click',()=>$('confirm-delete').close());$('confirm-button').addEventListener('click',async()=>{$('confirm-button').disabled=true;$('cancel-delete').disabled=true;try{const r=await api('/api/articles/delete','POST',{ids:deleteIds});for(const id of deleteIds)selected.delete(id);$('confirm-delete').close();toast('已从云端删除 '+r.deleted+' 篇');await load()}catch(e){toast(e.message)}finally{$('confirm-button').disabled=false;$('cancel-delete').disabled=false}});
-function updateRole(){ $('owner-badge').classList.toggle('hidden',!owner);$('selection').classList.toggle('hidden',!owner);$('login').classList.toggle('hidden',owner);$('logout').classList.toggle('hidden',!owner);$('copied-label').textContent=owner?'已领取':'我的领取';$('claim-filter').textContent=owner?'已领取':'我的领取';$('footer').textContent=owner?'全选全部包含当前筛选结果中的所有页面。':'查看详情不领取；首次复制即领取。标题按35个爆款、15个新标题循环补充；每次最多50个，不足不混补。'; }
+function updateRole(){ $('owner-badge').classList.toggle('hidden',!owner);$('selection').classList.toggle('hidden',!owner);$('login').classList.toggle('hidden',owner);$('logout').classList.toggle('hidden',!owner);$('copied-label').textContent=owner?'已领取':'我的领取';$('claim-filter').textContent=owner?'已领取':'我的领取';$('footer').textContent=owner?'全选全部包含当前筛选结果中的所有页面。':'查看详情不领取；首次复制即领取。标题按40个爆款、10个新标题循环补充；每次最多50个，不足不混补。'; }
 $('login').addEventListener('click',()=>{$('login-error').textContent='';$('login-dialog').showModal()});
 $('cancel-login').addEventListener('click',()=>{$('login-dialog').close();$('login-password').value=''});
 $('login-form').addEventListener('submit',async e=>{
@@ -612,7 +638,7 @@ $('logout').addEventListener('click',async()=>{
  if(t)request('/auth/v1/logout',{method:'POST',token:t}).catch(()=>{});
  await load();
 });
-window.addEventListener('focus',()=>{wakeCopySync();if(!busy.size)void load();schedulePrefetch()});
+window.addEventListener('focus',()=>{lastActivity=Date.now();wakeCopySync();if(!busy.size)void load();schedulePrefetch()});
 window.addEventListener('online',()=>{wakeCopySync();if(!identityReady)void initialize();else if(!busy.size)void load();schedulePrefetch()});
 window.addEventListener('offline',()=>{error(articles.length?'当前离线 · 已保留列表':'当前离线 · 等待网络恢复')});
 window.addEventListener('storage',e=>{
@@ -624,8 +650,11 @@ window.addEventListener('storage',e=>{
   },200);
  }catch{}
 });
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){wakeCopySync();if(!identityReady)void initialize();else if(!busy.size)void load();schedulePrefetch()}});
-setInterval(()=>{if(!document.hidden){wakeCopySync();if(!identityReady)void initialize();else if(!busy.size)void load()}},30000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){lastActivity=Date.now();wakeCopySync();if(!identityReady)void initialize();else if(!busy.size)void load();schedulePrefetch()}});
+// Active reading renews the lease at most every 2 minutes; a genuinely
+// idle page stops renewing so its unclaimed reservations expire.
+for(const event of ['pointerdown','keydown','scroll'])document.addEventListener(event,()=>{lastActivity=Date.now()},{passive:true});
+setInterval(()=>{if(!document.hidden){wakeCopySync();if(!identityReady)void initialize();else if(!busy.size&&(owner||Date.now()-lastActivity<120000)&&Date.now()-lastWindowSync>=120000)void load();schedulePrefetch()}},30000);
 let initFlight=null,initRetry=null;
 async function initialize(){
  if(identityReady||initFlight)return initFlight;
