@@ -98,11 +98,11 @@ function rememberTitleClaim(ctx,title,claimedAt){
  if(when<=titleClaimTime(ctx,key))return;
  historyMemory.set(k,when);try{localStorage.setItem(k,String(when))}catch{}
 }
-// Persist a 50-slot continuous 35 hot / 15 new stream. Empty slots
+// Persist a 50-slot continuous 40 hot / 10 new stream. Empty slots
 // retain their category, so shortages cannot distort the stream.
 const QUEUE_KEY='article-title-queue-v7:'+CONFIG.url+':';
 const PREVIOUS_QUEUE_KEY='article-title-queue-v6:'+CONFIG.url+':';
-const WINDOW_SIZE=50,HOT_SLOTS=35;
+const WINDOW_SIZE=50,HOT_SLOTS=40;
 let visitQueue=null,visitIdentity=null;
 function resetVisitOrder(){visitQueue=null;visitIdentity=null}
 function queueKey(ctx){return QUEUE_KEY+encodeURIComponent(ctx.key)}
