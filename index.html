@@ -247,11 +247,11 @@ async function listRows(ctx=identityContext()){
   rows.push(...batch);if(batch.length<500)return rows;
  }
 }
-async function listWindow(ctx){
+async function listWindow(ctx,options={}){
  const first=visitQueue===null||visitIdentity!==ctx.key;
  const q=first?readQueue(ctx):visitQueue;
  const snapshot={cursor:q.cursor,slots:q.slots.map(s=>({...s,done:s.done||(first&&s.id&&['title','body'].every(f=>!!readMarker(ctx,s.id,f)))===true}))};
- const result=await scopedRpc(ctx,'article_window_v9',{p_device:ctx.device,p_queue:snapshot,p_first:first,p_history:historyPayload(ctx),p_last:titleLast},undefined,{priority:'low'});
+ const result=await scopedRpc(ctx,'article_window_v9',{p_device:ctx.device,p_queue:snapshot,p_first:first,p_history:historyPayload(ctx),p_last:titleLast},undefined,{priority:'low',...options});
  const queue=decodeQueue(JSON.stringify(result?.queue));
  const rows=result?.rows;
  if(!queue||queue.slots.length!==WINDOW_SIZE||!Array.isArray(rows)||rows.length>WINDOW_SIZE)throw Error('数据库返回异常');
@@ -337,16 +337,61 @@ function bodyForOwned(a,ctx){
  const body=cachedBody(ctx,a);if(body!==null)return Promise.resolve(body);
  return preview(a.id,ctx).then(rows=>{const r=Array.isArray(rows)?rows[0]:null;if(!r||r.id!==a.id||typeof r.body!=='string'){const e=Error('文章已删除或不可读取');e.status=404;throw e}return r.body});
 }
+// Recover the existing window under the same device. No local reservation is
+// treated as ownership, and a retry always uses the originally clicked ID.
+let claimRecoveryFlight=null;
+function claimRecoverable(e){
+ return e.contended||e.transient||e.status===429||e.status>=500||
+  e.status===403||e.status===404||e.code==='P0002';
+}
+async function recoverClaimWindow(ctx){
+ assertCurrent(ctx);
+ if(claimRecoveryFlight&&claimRecoveryFlight.ctx.key===ctx.key&&claimRecoveryFlight.ctx.epoch===ctx.epoch)return claimRecoveryFlight.promise;
+ const flight={ctx,promise:null};
+ claimRecoveryFlight=flight;
+ flight.promise=(async()=>{
+  // An older normal refresh can still be in flight. Wait for it to settle
+  // rather than start a competing allocator transaction.
+  if(listFlight)await listFlight.promise;
+  assertCurrent(ctx);
+  if(navigator.onLine===false)throw Error('当前离线，请联网后再试');
+  // Bypass the normal copy-busy guard only for this recovery. The existing
+  // single-flight list loader still serializes updates and preserves order.
+  const started=Date.now();
+  let ok=await load(true,ctx);
+  // A fast allocator NOWAIT failure can clear as another copy commits.
+  if(!ok&&isCurrent(ctx)&&navigator.onLine!==false&&Date.now()-started<3500)ok=await load(true,ctx);
+  return ok;
+ })();
+ try{return await flight.promise}finally{if(claimRecoveryFlight===flight)claimRecoveryFlight=null}
+}
 async function claim(id,field,ctx,cachedAt){
  const payload={p_device:ctx.device,p_id:id,p_field:field,p_cached_at:cachedAt??null},started=Date.now();
- const call=()=>scopedRpc(ctx,'article_claim_v9',payload,undefined,{priority:'high',timeoutMs:12000});
- try{return await call()}catch(e){
-  // Idempotent under the same reader: retry one quickly failed transient or
-  // contention, not a full timeout, expired lease or permissions error.
-  if(!isCurrent(ctx)||navigator.onLine===false||e.timeout||Date.now()-started>3500||
-    !(e.contended||e.transient||e.status===429||e.status>=500))throw e;
-  return call();
+ const call=()=>scopedRpc(ctx,'article_claim_v9',payload,undefined,{priority:'high',timeoutMs:7000});
+ let failure;
+ try{return await call()}catch(e){failure=e}
+ if(!isCurrent(ctx)||navigator.onLine===false||!claimRecoverable(failure))throw failure;
+ // A quick network/DB contention error may resolve immediately. Do not
+ // repeat a timed-out or denied request against stale reservation state.
+ if(!failure.timeout&&Date.now()-started<3500&&(failure.contended||failure.transient||failure.status===429||failure.status>=500)){
+  try{return await call()}catch(e){failure=e}
  }
+ if(!isCurrent(ctx)||navigator.onLine===false||!claimRecoverable(failure))throw failure;
+ if(ctx.admin)throw failure; // administrators have no reader reservation
+ toast('连接或预留状态异常，正在自动恢复…');
+ let synced=false;
+ try{synced=await recoverClaimWindow(ctx)}catch(e){if(!isCurrent(ctx))throw e}
+ assertCurrent(ctx);
+ if(navigator.onLine===false)throw failure;
+ if(!synced){refreshAfterFlight=true;throw failure}
+ // The allocator may have replaced an expired reservation with a different
+ // article. Never copy the replacement implicitly, even if its title matches.
+ const current=articles.find(a=>a.id===id);
+ if(!current||(current.claimed&&!current.mine)){
+  const e=Error('这篇文章已不可领取，列表已更新，请选择其他文章');e.unavailableAfterRecovery=true;throw e;
+ }
+ toast('状态已恢复，正在重新确认领取…');
+ return call();
 }
 function completeCopy(id,field,ctx,signal){return scopedRpc(ctx,'article_complete_copy_v2',{p_device:ctx.device,p_id:id,p_field:field},signal)}
 // Per-field local journal. It contains only article IDs and copy-confirmation
@@ -552,24 +597,26 @@ function scheduleListRetry(ctx){
  const delay=Math.min(30000,1000*2**Math.min(listFailures-1,5));
  listRetryTimer=setTimeout(()=>{listRetryTimer=null;if(isCurrent(ctx))void load()},delay);
 }
-async function load(force=false){
+async function load(force=false,recoveryCtx=null){
  let ctx;try{ctx=identityContext()}catch(e){error(e.message);return}
  if(!ctx)return;
- if(busy.size){if(force||!windowReady)refreshAfterFlight=true;return}
+ const recovering=!!recoveryCtx&&isCurrent(recoveryCtx)&&!ctx.admin;
+ if(recoveryCtx&&!recovering)return false;
+ if(busy.size&&!recovering){if(force||!windowReady)refreshAfterFlight=true;return false}
  if(listFlight){
   // A role change must not start a second request before the former one
   // settles; it gets its own refresh once the old response is unusable.
   if(listFlight.ctx.key===ctx.key&&listFlight.ctx.epoch===ctx.epoch){if(force)refreshAfterFlight=true;return listFlight.promise}
-  await listFlight.promise;if(isCurrent(ctx))return load();return;
+  await listFlight.promise;if(isCurrent(ctx))return load(force,recoveryCtx);return false;
  }
  clearTimeout(listRetryTimer);listRetryTimer=null;refreshAfterFlight=false;
  if(navigator.onLine===false){error(articles.length?'当前离线 · 保留上次列表，网络恢复后自动更新':'当前离线 · 网络恢复后将自动加载');return}
  const v=++loadVersion,flight={ctx,promise:null};listFlight=flight;
  flight.promise=(async()=>{
   try{
-   const result=ctx.admin?await listRows(ctx):await listWindow(ctx);
-   if(v!==loadVersion||!isCurrent(ctx))return;
-   articles=ctx.admin?mergeLocal(result,ctx):applyWindow(result,ctx);windowReady=true;lastWindowSync=Date.now();listFailures=0;clearNotice();pruneBodyCache(ctx);persistReaderCache(ctx);render();refreshPreviewActions();scheduleCopySync(ctx);
+   const result=ctx.admin?await listRows(ctx):await listWindow(ctx,recovering?{priority:'high',timeoutMs:8000}:{});
+   if(v!==loadVersion||!isCurrent(ctx))return false;
+   articles=ctx.admin?mergeLocal(result,ctx):applyWindow(result,ctx);windowReady=true;lastWindowSync=Date.now();listFailures=0;clearNotice();pruneBodyCache(ctx);persistReaderCache(ctx);render();refreshPreviewActions();scheduleCopySync(ctx);return true;
   }catch(e){if(v===loadVersion&&isCurrent(ctx)){listFailures++;error(e.contended?'列表状态正在更新 · 自动重试':articles.length?'暂未同步最新列表 · 已保留上次内容，自动重试':(e.message||'加载失败，正在重试'));scheduleListRetry(ctx)}}
   finally{if(listFlight===flight)listFlight=null;
    if(isCurrent(ctx)&&!document.hidden){if(v!==loadVersion&&!windowReady)refreshAfterFlight=true;
@@ -618,7 +665,9 @@ async function copyArticle(id,field){
   if(navigator.clipboard&&typeof ClipboardItem==='function'&&navigator.clipboard.write){
    const blobPromise=textPromise.then(t=>new Blob([t],{type:'text/plain'}));void blobPromise.catch(()=>{});
    try{
-    await navigator.clipboard.write([new ClipboardItem({'text/plain':blobPromise})]);
+    // Reject promptly if ownership fails even if the browser leaves its
+    // promised clipboard write pending after a network interruption.
+    await Promise.race([navigator.clipboard.write([new ClipboardItem({'text/plain':blobPromise})]),textPromise.then(()=>new Promise(()=>{}))]);
     await textPromise;copied=true;
    }catch{
     const text=await textPromise;assertCurrent(ctx);await clipboard(text,ctx);copied=true;
@@ -627,9 +676,10 @@ async function copyArticle(id,field){
  }catch(e){
   if(isCurrent(ctx)){
    if(claimed)toast('文章已领取，复制失败，请再次点击复制');
-   else if(e.contended){toast('文章状态正在更新，请再点一次复制');refreshAfterFlight=true}
+   else if(e.unavailableAfterRecovery){toast(e.message)}
+   else if(e.contended){toast('文章状态正在更新，正在自动同步，请稍后再试');refreshAfterFlight=true}
    else if(e.status===403||e.status===401||e.status===404||e.status===400){toast('预留已失效或文章不可用，正在刷新列表，请重试');refreshAfterFlight=true}
-   else toast(e.transient||e.status>=500||e.status===429?'领取结果尚未确认，请再次点击复制（重复点击不会重复领取）':e.message||'复制失败，请重试');
+   else{if(e.transient||e.status>=500||e.status===429){toast('连接暂未恢复，正在后台重连，请稍后再试');refreshAfterFlight=true}else toast(e.message||'复制失败，请重试')}
   }
  }finally{
   // Clipboard success (not RPC completion) controls the immediate UI.
@@ -668,6 +718,7 @@ $('logout').addEventListener('click',async()=>{
  await load();
 });
 window.addEventListener('focus',()=>{lastActivity=Date.now();wakeCopySync();backgroundRefresh();schedulePrefetch()});
+window.addEventListener('pageshow',e=>{if(e.persisted){lastActivity=Date.now();wakeCopySync();if(!identityReady)void initialize();else backgroundRefresh();schedulePrefetch()}});
 window.addEventListener('online',()=>{wakeCopySync();if(!identityReady)void initialize();else backgroundRefresh(true);schedulePrefetch()});
 window.addEventListener('offline',()=>{error(articles.length?'当前离线 · 已保留列表':'当前离线 · 等待网络恢复')});
 window.addEventListener('storage',e=>{
